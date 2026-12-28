@@ -34,11 +34,11 @@ function h(tag, props = {}, ...children) {
 }
 
 let toastTimer;
-function toast(message) {
-  toastBox.textContent = message;
+function toast(message, action, run) {
+  toastBox.replaceChildren(message, ...(action ? [h('button', { type: 'button', onclick: () => { toastBox.classList.remove('show'); run(); } }, action)] : []));
   toastBox.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastBox.classList.remove('show'), 4500);
+  toastTimer = setTimeout(() => toastBox.classList.remove('show'), action ? 9000 : 4500);
 }
 
 function ask(title, detail, action) {
@@ -118,6 +118,7 @@ const kindOf = (branchId) => (branchId === MAIN_BRANCH.id ? 'مشروع' : 'قس
 
 function render() {
   if (!state) return;
+  if (lift) { redraw = true; return; } // لا نعيد الرسم والمربع في يد المستخدم
   if (!state.user) return showLogin();
   if (state.denied) return showDenied();
   if (!state.ready) { root.replaceChildren(h('p', { class: 'loading' }, 'جارٍ تحميل أهدافك…')); return; }
@@ -138,7 +139,8 @@ function render() {
       h('button', { class: 'switch', role: 'switch', title: 'الوضع الليلي', 'aria-label': 'الوضع الليلي', 'aria-checked': String(!isLight()), 'data-key': 'theme', onclick: toggleTheme },
         h('span', { class: 'track' }, h('span', { class: 'knob' }, h('span', { class: 'sun' }, '☀️'), h('span', { class: 'moon' }, '🌙')))),
       h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
-      alertsButton(projects)),
+      h('div', { class: 'under' }, alertsButton(projects),
+        placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'))),
     h('main', { class: 'canvas' }, h('div', { class: 'tree' },
       h('h1', { class: 'node owner' }, OWNER),
       h('ul', { class: 'row' }, branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id)))))),
@@ -159,6 +161,7 @@ let view = 'width';
 let scale = 1;
 let at = { x: 0, y: 0 };
 let size = { width: 0, height: 0 };
+let box = { left: 0, top: 0, right: 0, bottom: 0 }; // حدود الشجرة مع المربعات المسحوبة خارجها
 const MAX_SCALE = 3;
 const KEEP = 90; // أقل جزء من الشجرة يبقى ظاهرًا، حتى لا تضيع
 const part = (name) => root.querySelector(`.${name}`);
@@ -166,17 +169,19 @@ const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 // المساحة الظاهرة بين الشريطين.
 function free() {
-  const top = (part('alerts-button') || part('top')).getBoundingClientRect().bottom + 12;
+  const top = Math.max(part('top').getBoundingClientRect().bottom, part('under').getBoundingClientRect().bottom) + 12;
   return { top, height: part('bar').getBoundingClientRect().top - 12 - top, width: innerWidth };
 }
-const fitWidth = () => Math.min(1, (innerWidth - 16) / size.width);
-const fitAll = () => Math.min(fitWidth(), Math.max(0.05, free().height / size.height));
+const fitWidth = () => Math.min(1, (innerWidth - 16) / (box.right - box.left));
+const fitAll = () => Math.min(fitWidth(), Math.max(0.05, free().height / (box.bottom - box.top)));
 
 function measure() {
   const node = part('tree');
   if (!node) return;
   const old = size;
   size = { width: node.offsetWidth, height: node.offsetHeight };
+  putBack();
+  findBox();
   if (view === 'free') at.x += (old.width - size.width) * scale; // الشجرة تزيد من اليسار، فنثبّت يمينها
   place();
 }
@@ -184,11 +189,11 @@ function measure() {
 function place() {
   if (view !== 'free') {
     scale = view === 'all' ? fitAll() : fitWidth();
-    at = { x: (innerWidth - size.width * scale) / 2, y: free().top };
+    at = { x: (innerWidth - (box.left + box.right) * scale) / 2, y: free().top - box.top * scale };
   }
   const area = free();
-  at.x = clamp(at.x, KEEP - size.width * scale, innerWidth - KEEP);
-  at.y = clamp(at.y, area.top + KEEP - size.height * scale, area.top + area.height - KEEP / 2);
+  at.x = clamp(at.x, KEEP - box.right * scale, innerWidth - KEEP - box.left * scale);
+  at.y = clamp(at.y, area.top + KEEP - box.bottom * scale, area.top + area.height - KEEP / 2 - box.top * scale);
   part('tree').style.transform = `translate(${at.x}px, ${at.y}px) scale(${scale})`;
   // المربعات تتحرك مع الشجرة، وتبقى صغيرة مهما كان التكبير.
   let step = 5 * scale;
@@ -227,6 +232,111 @@ function showAll() {
   place();
 }
 
+/* ---------- سحب المربعات ---------- */
+
+// pos هو مكان المربع المسحوب نسبةً إلى أعلى يمين القائمة التي هو فيها. فلا يتأثر بترتيب ما حوله، ويتحرك مع ما فوقه.
+const placed = () => ['projects', 'goals'].flatMap((name) => state[name].filter((d) => d.pos).map((d) => ({ in: name, id: d.id, pos: d.pos })));
+const recordOf = (li) => state[li.dataset.in].find((d) => d.id === li.dataset.id);
+const homeOf = (li) => ({ x: li.offsetLeft + li.offsetWidth - li.parentElement.offsetWidth, y: li.offsetTop });
+
+function putBack() {
+  for (const li of root.querySelectorAll('.movable')) {
+    const pos = recordOf(li)?.pos;
+    if (!pos) continue;
+    const home = homeOf(li);
+    shift(li, pos.x - home.x, pos.y - home.y);
+  }
+}
+
+// يحرّك المربع وما تحته، ويمد خطًا من مكانه الأصلي إليه.
+function shift(li, dx, dy) {
+  const inner = li.querySelector(':scope > .inner');
+  const away = Boolean(dx || dy);
+  li.classList.toggle('moved', away);
+  inner.style.transform = away ? `translate(${dx}px, ${dy}px)` : '';
+  let link = li.querySelector(':scope > .link');
+  if (!away) { link?.remove(); return; }
+  if (!link) {
+    link = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    link.setAttribute('class', 'link');
+    link.setAttribute('aria-hidden', 'true');
+    link.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+    li.prepend(link);
+  }
+  const card = inner.firstElementChild;
+  const left = inner.offsetLeft + card.offsetLeft + dx;
+  const top = inner.offsetTop + card.offsetTop + dy;
+  const [width, height] = [card.offsetWidth, card.offsetHeight];
+  const project = li.dataset.in === 'projects';
+  const from = { x: project ? li.offsetWidth / 2 : li.offsetWidth - 1, y: 0 };
+  const side = Math.min(24, height / 2);
+  let end;
+  if (project && top > 12) end = { x: left + width / 2, y: top, nx: 0, ny: -1 };
+  else if (left + width < from.x - 4) end = { x: left + width, y: top + side, nx: 1, ny: 0 };
+  else if (left > from.x + 4) end = { x: left, y: top + side, nx: -1, ny: 0 };
+  else end = top > 0 ? { x: left + width / 2, y: top, nx: 0, ny: -1 } : { x: left + width / 2, y: top + height, nx: 0, ny: 1 };
+  const bend = clamp(Math.hypot(end.x - from.x, end.y - from.y) / 2, 10, 140);
+  link.firstChild.setAttribute('d', `M${from.x} ${from.y}C${from.x} ${from.y + bend} ${end.x + end.nx * bend} ${end.y + end.ny * bend} ${end.x} ${end.y}`);
+}
+
+function findBox() {
+  box = { left: 0, top: 0, right: size.width, bottom: size.height };
+  const node = part('tree');
+  const base = node.getBoundingClientRect();
+  const ratio = base.width / node.offsetWidth || 1;
+  for (const el of node.querySelectorAll('.moved > .inner :is(.goal, .node, .btn)')) {
+    const r = el.getBoundingClientRect();
+    box.left = Math.min(box.left, (r.left - base.left) / ratio);
+    box.top = Math.min(box.top, (r.top - base.top) / ratio);
+    box.right = Math.max(box.right, (r.right - base.left) / ratio);
+    box.bottom = Math.max(box.bottom, (r.bottom - base.top) / ratio);
+  }
+}
+
+let lift = null; // المربع الذي في يد المستخدم
+let redraw = false;
+let pressTimer;
+
+function pickUp() {
+  const { li } = start;
+  if (!li?.isConnected || !recordOf(li)) return false;
+  hold();
+  const home = homeOf(li);
+  const { pos } = recordOf(li);
+  const from = pos ? { x: pos.x - home.x, y: pos.y - home.y } : { x: 0, y: 0 };
+  lift = { li, home, from, now: from, x: start.x, y: start.y };
+  li.classList.add('lift');
+  view = 'free';
+  return true;
+}
+
+function drag(x, y) {
+  lift.now = { x: lift.from.x + (x - lift.x) / scale, y: lift.from.y + (y - lift.y) / scale };
+  shift(lift.li, lift.now.x, lift.now.y);
+}
+
+function drop(keep) {
+  const { li, home, from, now } = lift;
+  lift = null;
+  li.classList.remove('lift');
+  // قريب جدًا من مكانه الأصلي: يرجع له.
+  const near = Math.hypot(now.x, now.y) < 12;
+  const pos = near ? null : { x: Math.round(home.x + now.x), y: Math.round(home.y + now.y) };
+  if (keep && (now.x !== from.x || now.y !== from.y)) store.placeAll([{ in: li.dataset.in, id: li.dataset.id, pos }]);
+  else redraw = true;
+  if (redraw) { redraw = false; render(); }
+}
+
+function arrange() {
+  const before = placed();
+  store.placeAll(before.map((p) => ({ ...p, pos: null })));
+  view = 'width';
+  place();
+  toast('رجعت المربعات لترتيبها.', 'تراجع', () => store.placeAll(before.filter((p) => state[p.in].some((d) => d.id === p.id))));
+}
+
+/* ---------- الأصابع والفأرة ---------- */
+
 // إصبع أو فأرة تسحب اللوحة، وإصبعان يكبّران ويسحبان، من أي مكان في الشاشة.
 const pointers = new Map();
 let start = null;
@@ -238,13 +348,22 @@ const grip = () => {
   return { x, y, spread: all.length > 1 ? Math.max(1, Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y)) : 0 };
 };
 function hold() {
+  clearTimeout(pressTimer);
   moved = true;
   root.classList.add('moving');
   for (const id of pointers.keys()) try { root.setPointerCapture(id); } catch { /* رُفع الإصبع */ }
 }
 root.addEventListener('pointerdown', (event) => {
-  if (!part('tree') || (event.pointerType === 'mouse' && event.button > 1) || pointers.size === 2) return;
-  if (!pointers.size) { moved = false; start = { x: event.clientX, y: event.clientY, canvas: !!event.target.closest('.canvas') }; }
+  if (!part('tree') || (event.pointerType === 'mouse' && event.button > 1) || pointers.size === 2 || lift) return;
+  if (!pointers.size) {
+    moved = false;
+    const mouse = event.pointerType === 'mouse';
+    const li = event.button === 0 && event.target.closest('.goal, .project-node')?.closest('.movable');
+    start = { x: event.clientX, y: event.clientY, canvas: !!event.target.closest('.canvas'), li, mouse };
+    // بالإصبع: ضغطة مطوّلة ترفع المربع، والسحب العادي يحرّك اللوحة.
+    clearTimeout(pressTimer);
+    if (li && !mouse) pressTimer = setTimeout(() => { if (pointers.size === 1 && !moved && pickUp()) navigator.vibrate?.(15); }, 380);
+  }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (pointers.size === 2) hold();
 });
@@ -254,23 +373,32 @@ root.addEventListener('pointermove', (event) => {
   const before = grip();
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   const now = grip();
+  if (lift) return drag(now.x, now.y);
   if (!moved) {
     if (!start.canvas || Math.hypot(now.x - start.x, now.y - start.y) < 7) return;
+    if (start.mouse && start.li && pickUp()) return drag(now.x, now.y);
     hold();
   }
   pan(now.x - before.x, now.y - before.y);
   if (now.spread) zoomTo(scale * now.spread / before.spread, now.x, now.y);
 });
 function release(event) {
-  pointers.delete(event.pointerId);
+  if (!pointers.delete(event.pointerId)) return;
+  clearTimeout(pressTimer);
+  if (lift) drop(event.type !== 'pointercancel');
   if (!pointers.size) root.classList.remove('moving');
 }
 for (const name of ['pointerup', 'pointercancel']) addEventListener(name, release);
+
+// المتصفح له سحب خاص بالروابط، وقائمة عند الضغطة المطوّلة. نوقفهما على اللوحة.
+root.addEventListener('dragstart', (event) => event.preventDefault());
+root.addEventListener('contextmenu', (event) => { if (start && !start.mouse && event.target.closest('.canvas')) event.preventDefault(); });
 
 // عجلة الفأرة تحرّك اللوحة، ومع Ctrl تكبّر. والتكبير بلوحة اللمس يصل كأنه Ctrl.
 root.addEventListener('wheel', (event) => {
   if (!part('tree')) return;
   event.preventDefault();
+  if (lift) return;
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
   const [dx, dy] = [event.deltaX * unit, event.deltaY * unit];
   if (event.ctrlKey || event.metaKey) zoomTo(scale * Math.exp(-clamp(dy, -60, 60) * 0.006), event.clientX, event.clientY);
@@ -355,7 +483,7 @@ function renderProject(project) {
   const goals = tree.roots.filter((g) => g.projectId === project.id);
   const { done, total, percent } = progress(goals);
   const open = !closed.has(project.id);
-  return h('li', { class: 'twig project', style: { '--c': project.color } },
+  return h('li', { class: 'twig project movable', 'data-in': 'projects', 'data-id': project.id, style: { '--c': project.color } }, h('div', { class: 'inner' },
     h('div', { class: 'node project-node' },
       h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': `p-${project.id}`, onclick: () => toggleBranch(project.id) },
         h('span', { class: 'name' }, h('bdi', {}, project.name)),
@@ -365,7 +493,7 @@ function renderProject(project) {
     open && h('ul', { class: 'goals' },
       goals.map((goal) => renderGoal(goal, project)),
       h('li', { class: 'item' }, h('button', { class: 'btn small', 'aria-label': `إضافة هدف في ${project.name}`, 'data-key': `pa-${project.id}`,
-        onclick: () => openGoal({ projectId: project.id }) }, '＋ هدف'))));
+        onclick: () => openGoal({ projectId: project.id }) }, '＋ هدف')))));
 }
 
 function renderGoal(goal, project, nested = false) {
@@ -380,7 +508,7 @@ function renderGoal(goal, project, nested = false) {
   const action = parent
     ? { 'aria-expanded': String(open), onclick: () => toggleBranch(goal.id) }
     : { 'aria-pressed': String(goal.done), onclick: () => store.toggleGoal(goal) };
-  return h('li', { class: 'item' },
+  return h('li', { class: 'item movable', 'data-in': 'goals', 'data-id': goal.id }, h('div', { class: 'inner' },
     h('div', { class: `goal${goal.done ? ' done' : ''}${parent ? ' parent' : ''}` },
       h('button', { class: 'goal-main', 'data-key': `g-${goal.id}`, ...action },
         h('span', { class: 'check', 'aria-hidden': 'true' }, goal.done ? '✓' : ''),
@@ -398,7 +526,7 @@ function renderGoal(goal, project, nested = false) {
         h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎'),
         h('button', { class: 'icon', title: 'هدف فرعي', 'aria-label': `إضافة هدف فرعي تحت ${goal.title}`, 'data-key': `ga-${goal.id}`,
           onclick: () => openGoal({ projectId: goal.projectId, parentId: goal.id }) }, '＋'))),
-    parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project, true))));
+    parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project, true)))));
 }
 
 /* ---------- النماذج ---------- */
@@ -461,6 +589,7 @@ function openGoal(goal) {
       ...(editing && { id: goal.id }),
       projectId, parentId: parentId || null, section: data.get('section'), title: text,
       priority: Number(data.get('priority')), impact: Number(data.get('impact')), dueDate: data.get('dueDate') || null,
+      ...(editing && (projectId !== goal.projectId || (parentId || null) !== (goal.parentId || null)) && { pos: null }), // مكان جديد، فيرجع للترتيب
     }, below);
     sheet.close();
   } },
@@ -521,9 +650,10 @@ function openProject(project, branchId = project ? branchOf(project) : MAIN_BRAN
     const inputs = [name, ...list.querySelectorAll('input')];
     const blank = inputs.find((i) => !i.value.trim());
     if (blank) { blank.value = ''; blank.reportValidity(); return; }
+    const branch = branches.length > 1 ? new FormData(form).get('branch') : branchId;
     store.saveProject({
-      ...(project && { id: project.id }),
-      branch: branches.length > 1 ? new FormData(form).get('branch') : branchId,
+      ...(project && { id: project.id, pos: branch === branchOf(project) ? project.pos ?? null : null }),
+      branch,
       name: name.value.trim(), color: new FormData(form).get('color'),
       sections: inputs.slice(1).map((i) => ({ id: i.dataset.id, name: i.value.trim() })),
     });

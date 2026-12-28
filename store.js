@@ -118,8 +118,8 @@ export const deleteBranch = (id) => commit([{ type: 'delete', in: 'branches', id
 export function saveProject(project) {
   const now = Date.now();
   if (project.id) {
-    const { id, branch, name, color, sections } = project;
-    commit([{ type: 'update', in: 'projects', id, data: { branch, name, color, sections, updatedAt: now } }]);
+    const { id, branch, name, color, sections, pos } = project;
+    commit([{ type: 'update', in: 'projects', id, data: { branch, name, color, sections, pos, updatedAt: now } }]);
     return id;
   }
   const id = newId();
@@ -154,6 +154,15 @@ export function deleteProject(id, goals) {
     ...goals.filter((g) => g.projectId === id).map((g) => ({ type: 'delete', in: 'goals', id: g.id })),
     { type: 'delete', in: 'projects', id },
   ]);
+}
+
+// أماكن المربعات على اللوحة. نغيّرها في الذاكرة أيضًا حتى لا يرجع المربع لحظة قبل الحفظ.
+export function placeAll(list) {
+  for (const { in: name, id, pos } of list) {
+    const record = state[name].find((d) => d.id === id);
+    if (record) record.pos = pos;
+  }
+  commit(list.map(({ in: name, id, pos }) => ({ type: 'update', in: name, id, data: { pos } })));
 }
 
 export function importAll({ branches, projects, goals }) {

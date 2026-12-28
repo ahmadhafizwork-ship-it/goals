@@ -120,6 +120,9 @@ const isText = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length 
 const time = (v, fallback) => (Number.isFinite(v) ? v : fallback);
 
 // يتحقق من ملف النسخة الاحتياطية كاملًا قبل حفظ أي شيء منه.
+// مكان مربع مسحوب، أو null إذا كان في الترتيب الافتراضي.
+const cleanPos = (pos) => (pos && [pos.x, pos.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 50000) ? { x: pos.x, y: pos.y } : null);
+
 export function parseBackup(text, now = Date.now()) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('الملف ليس نسخة احتياطية صالحة.'); }
@@ -139,7 +142,7 @@ export function parseBackup(text, now = Date.now()) {
     return {
       id: p.id, branch: p.branch ?? MAIN_BRANCH.id, name: p.name.trim(), color: COLORS.includes(p.color) ? p.color : COLORS[0],
       sections: p.sections.map((s) => ({ id: s.id, name: s.name.trim() })),
-      order: time(p.order, now + i), createdAt: time(p.createdAt, now), updatedAt: now,
+      order: time(p.order, now + i), createdAt: time(p.createdAt, now), updatedAt: now, pos: cleanPos(p.pos),
     };
   });
   const goals = data.goals.map((g) => {
@@ -150,7 +153,7 @@ export function parseBackup(text, now = Date.now()) {
     return {
       id: g.id, projectId: g.projectId, parentId: g.parentId ?? null, section: g.section, title: g.title.trim(),
       priority: g.priority, impact: g.impact, dueDate: g.dueDate || null, done: g.done === true,
-      doneAt: g.done === true ? time(g.doneAt, now) : null, createdAt: time(g.createdAt, now), updatedAt: now,
+      doneAt: g.done === true ? time(g.doneAt, now) : null, createdAt: time(g.createdAt, now), updatedAt: now, pos: cleanPos(g.pos),
     };
   });
   return { branches, projects, goals };

@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
-  todayKey, daysUntil, dueText, buildTree, descendants, progress, alerts, parseBackup, calendarUrl,
+  todayKey, daysUntil, dueText, dueEnd, countdown, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl,
 } from './logic.js';
 
 const OWNER = 'أحمد حافظ';
@@ -532,7 +532,8 @@ function renderGoal(goal, project, nested = false) {
             h('span', {}, `${priority.icon} ${priority.name}`),
             h('span', {}, `تأثير ${impact.name}`),
             section && h('span', {}, h('bdi', {}, section.name)),
-            goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'overdue' : '' }, goal.done ? date : `${date}، ${dueText(days)}`)))),
+            goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'overdue' : '' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`)))),
+      !goal.done && days >= 0 && days !== null && timer(goal.dueDate, days),
       h('div', { class: 'goal-tools' },
         parent && h('span', { class: 'count' }, h('span', { class: open ? 'chev open' : 'chev', 'aria-hidden': 'true' }), `${goal.leaves.done} من ${goal.leaves.total}`),
         !goal.done && days !== null && days >= 0 && h('a', { class: 'icon', target: '_blank', rel: 'noopener noreferrer', title: 'ذكّرني في تقويم جوجل',
@@ -541,6 +542,34 @@ function renderGoal(goal, project, nested = false) {
         h('button', { class: 'icon', title: 'هدف فرعي', 'aria-label': `إضافة هدف فرعي تحت ${goal.title}`, 'data-key': `ga-${goal.id}`,
           onclick: () => openGoal({ projectId: goal.projectId, parentId: goal.id }) }, '＋'))),
     parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project, true)))));
+}
+
+/* ---------- العدّاد التنازلي ---------- */
+
+const UNITS = ['يوم', 'ساعة', 'دقيقة', 'ثانية'];
+const digits = (n, i) => (i ? String(n).padStart(2, '0') : String(n));
+
+function timer(dueDate, days) {
+  const end = dueEnd(dueDate);
+  const left = countdown(end) ?? [0, 0, 0, 0];
+  return h('div', { class: `timer${days <= SOON_DAYS ? ' near' : ''}`, role: 'timer', 'aria-label': 'الوقت الباقي', 'data-end': String(end) },
+    UNITS.map((unit, i) => h('span', {}, h('b', {}, digits(left[i], i)), h('small', {}, unit))));
+}
+
+// كل ثانية نغيّر الأرقام فقط، بدون إعادة رسم الشجرة. وإذا انتهى الوقت نعيد الرسم ليظهر «متأخر».
+function tick() {
+  setTimeout(tick, 1010 - (Date.now() % 1000));
+  if (document.hidden) return;
+  let over = false;
+  for (const box of root.querySelectorAll('.timer')) {
+    const left = countdown(Number(box.dataset.end));
+    if (!left) { over = true; continue; }
+    box.querySelectorAll('b').forEach((b, i) => {
+      const text = digits(left[i], i);
+      if (b.textContent !== text) b.textContent = text;
+    });
+  }
+  if (over) render();
 }
 
 /* ---------- النماذج ---------- */
@@ -735,6 +764,7 @@ sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.c
 addEventListener('online', render);
 addEventListener('offline', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+tick();
 
 let slowTimer;
 if (store.configured) {

@@ -29,6 +29,19 @@ export function daysUntil(dueDate, today = todayKey()) {
   return Math.round((Date.parse(dueDate) - Date.parse(today)) / 86400000);
 }
 
+// الموعد ينتهي بنهاية يومه بتوقيت الجهاز، والعدّاد ينزل إلى تلك اللحظة.
+export function dueEnd(dueDate) {
+  const [y, m, d] = dueDate.split('-').map(Number);
+  return new Date(y, m - 1, d + 1).getTime();
+}
+
+// [أيام، ساعات، دقائق، ثوانٍ] الباقية، أو null إذا انتهى الوقت.
+export function countdown(end, now = Date.now()) {
+  const left = Math.floor((end - now) / 1000);
+  if (left < 0) return null;
+  return [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
+}
+
 export function dueText(days) {
   if (days === 0) return 'اليوم';
   if (days === 1) return 'غدًا';

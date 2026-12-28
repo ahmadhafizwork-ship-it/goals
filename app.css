@@ -139,6 +139,11 @@ button { cursor: pointer; touch-action: manipulation; }
 .goal.parent { border-color: var(--tone); }
 .goal.done { background: var(--done); border-color: var(--main); }
 .goal-main { width: 100%; display: flex; gap: .625rem; align-items: flex-start; padding: .75rem .75rem .25rem; border: 0; background: none; text-align: start; }
+.timer { display: grid; grid-template-columns: repeat(4, 1fr); gap: .25rem; margin: .5rem .75rem .25rem; }
+.timer span { display: grid; justify-items: center; padding-block: .25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); }
+.timer b { font-size: 1.15rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.timer small { font-size: .75rem; line-height: 1.5; }
+.timer.near span { background: var(--soon); }
 .goal-tools { display: flex; align-items: center; justify-content: flex-end; }
 .goal-tools .icon { display: grid; place-items: center; text-decoration: none; }
 .count { white-space: nowrap; display: flex; align-items: center; gap: .5rem; margin-inline: .875rem auto; font-size: .9rem; font-weight: 600; }

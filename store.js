@@ -107,8 +107,8 @@ const strip = ({ id, ...data }) => data;
 
 export function saveBranch({ id, name }) {
   const now = Date.now();
-  // الفرع الأساسي لا يُحفظ إلا بعد تغيير اسمه، لذلك قد لا يكون موجودًا بعد.
-  if (id === MAIN_BRANCH.id) commit([{ type: 'set', in: 'branches', id, data: { name, order: 0, createdAt: now, updatedAt: now } }]);
+  // الفرع الأساسي لا يُحفظ إلا بعد تغيير اسمه أو مكانه، لذلك قد لا يكون موجودًا بعد.
+  if (id === MAIN_BRANCH.id && !state.branches.some((b) => b.id === id)) commit([{ type: 'set', in: 'branches', id, data: { name, order: 0, createdAt: now, updatedAt: now } }]);
   else if (id) commit([{ type: 'update', in: 'branches', id, data: { name, updatedAt: now } }]);
   else commit([{ type: 'set', in: 'branches', id: newId(), data: { name, order: now, createdAt: now, updatedAt: now } }]);
 }
@@ -158,11 +158,15 @@ export function deleteProject(id, goals) {
 
 // أماكن المربعات على اللوحة. نغيّرها في الذاكرة أيضًا حتى لا يرجع المربع لحظة قبل الحفظ.
 export function placeAll(list) {
-  for (const { in: name, id, pos } of list) {
+  const now = Date.now();
+  commit(list.map(({ in: name, id, pos }) => {
     const record = state[name].find((d) => d.id === id);
-    if (record) record.pos = pos;
-  }
-  commit(list.map(({ in: name, id, pos }) => ({ type: 'update', in: name, id, data: { pos } })));
+    if (record) { record.pos = pos; return { type: 'update', in: name, id, data: { pos } }; }
+    // الفرع الأساسي قبل أن يُحفظ أول مرة.
+    const data = { name: MAIN_BRANCH.name, order: 0, createdAt: now, updatedAt: now, pos };
+    state[name].push({ ...data, id });
+    return { type: 'set', in: name, id, data };
+  }));
 }
 
 export function importAll({ branches, projects, goals }) {

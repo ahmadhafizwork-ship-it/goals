@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
-  todayKey, daysUntil, dueText, dueEnd, countdown, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl,
+  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl,
 } from './logic.js';
 
 const OWNER = 'أحمد حافظ';
@@ -32,6 +32,15 @@ function h(tag, props = {}, ...children) {
   el.append(...children.flat().filter((c) => c != null && c !== false));
   return el;
 }
+
+// عين للظاهر، وعين عليها خط للمخفي.
+function eye(open) {
+  const el = h('span', { class: open ? 'eye' : 'eye off', 'aria-hidden': 'true' });
+  el.innerHTML = `<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>${open ? '' : '<path d="M4 3l16 18"/>'}</svg>`;
+  return el;
+}
+
+const dateText = (key, more) => new Date(`${key}T00:00`).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', ...more });
 
 let toastTimer;
 function toast(message, action, run) {
@@ -235,28 +244,32 @@ function showAll() {
 /* ---------- سحب المربعات ---------- */
 
 // pos هو مكان المربع المسحوب نسبةً إلى أعلى يمين القائمة التي هو فيها. فلا يتأثر بترتيب ما حوله، ويتحرك مع ما فوقه.
-const placed = () => ['projects', 'goals'].flatMap((name) => state[name].filter((d) => d.pos).map((d) => ({ in: name, id: d.id, pos: d.pos })));
-const recordOf = (li) => state[li.dataset.in].find((d) => d.id === li.dataset.id);
-const homeOf = (li) => ({ x: li.offsetLeft + li.offsetWidth - li.parentElement.offsetWidth, y: li.offsetTop });
+const placed = () => ['branches', 'projects', 'goals'].flatMap((name) => state[name].filter((d) => d.pos).map((d) => ({ in: name, id: d.id, pos: d.pos })));
+const recordOf = (li) => (li.dataset.in === 'branches' ? allBranches() : state[li.dataset.in]).find((d) => d.id === li.dataset.id);
+// عرض الفرع يتغير مع مشاريعه ومع الإخفاء، فنقيس مكانه من الوسط، تحت الاسم.
+const homeOf = (li) => {
+  const part = li.dataset.in === 'branches' ? 0.5 : 1;
+  return { x: li.offsetLeft + (li.offsetWidth - li.parentElement.offsetWidth) * part, y: li.offsetTop };
+};
 
 function putBack() {
   for (const li of root.querySelectorAll('.movable')) {
     const pos = recordOf(li)?.pos;
-    if (!pos) { if (li.dataset.in === 'projects') shift(li, 0, 0); continue; }
+    if (!pos) { if (li.dataset.in !== 'goals') shift(li, 0, 0); continue; }
     const home = homeOf(li);
     shift(li, pos.x - home.x, pos.y - home.y);
   }
 }
 
-// يحرّك المربع وما تحته، ويمد خطًا إليه. خط المشروع يُرسم هنا دائمًا، وخط الهدف في مكانه الأصلي من CSS.
+// يحرّك المربع وما تحته، ويمد خطًا إليه. خط الفرع والمشروع يُرسم هنا دائمًا، وخط الهدف في مكانه الأصلي من CSS.
 function shift(li, dx, dy) {
   const inner = li.querySelector(':scope > .inner');
   const away = Boolean(dx || dy);
-  const project = li.dataset.in === 'projects';
+  const drawn = li.dataset.in !== 'goals';
   li.classList.toggle('moved', away);
   inner.style.transform = away ? `translate(${dx}px, ${dy}px)` : '';
   let link = li.querySelector(':scope > .link');
-  if (!away && !project) { link?.remove(); return; }
+  if (!away && !drawn) { link?.remove(); return; }
   if (!link) {
     link = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     link.setAttribute('class', 'link');
@@ -268,10 +281,14 @@ function shift(li, dx, dy) {
   const left = inner.offsetLeft + card.offsetLeft + dx;
   const top = inner.offsetTop + card.offsetTop + dy;
   const [width, height] = [card.offsetWidth, card.offsetHeight];
-  const from = project ? rootOf(li) : { x: li.offsetWidth - parseFloat(getComputedStyle(li).getPropertyValue('--w')) / 2, y: 0 };
+  const from = drawn ? rootOf(li) : { x: li.offsetWidth - parseFloat(getComputedStyle(li).getPropertyValue('--w')) / 2, y: 0 };
   const side = Math.min(24, height / 2);
+  if (li.dataset.in === 'branches' && top > from.y + 40) {
+    link.firstChild.setAttribute('d', `M${from.x} ${from.y}V${from.y + 28}H${left + width / 2}V${top}`);
+    return;
+  }
   let end;
-  if (project && top > from.y + 24) end = { x: left + width / 2, y: top, nx: 0, ny: -1 };
+  if (drawn && top > from.y + 24) end = { x: left + width / 2, y: top, nx: 0, ny: -1 };
   else if (left + width < from.x - 4) end = { x: left + width, y: top + side, nx: 1, ny: 0 };
   else if (left > from.x + 4) end = { x: left, y: top + side, nx: -1, ny: 0 };
   else end = top > 0 ? { x: left + width / 2, y: top, nx: 0, ny: -1 } : { x: left + width / 2, y: top + height, nx: 0, ny: 1 };
@@ -280,11 +297,11 @@ function shift(li, dx, dy) {
   link.firstChild.setAttribute('d', `M${from.x} ${from.y}C${from.x} ${from.y + bend} ${end.x + end.nx * bend} ${end.y + end.ny * bend} ${end.x} ${end.y}`);
 }
 
-// كل مشروع يخرج من نقطة خاصة تحت الفرع، حتى لا تتطابق الخطوط.
+// الفروع تخرج من نقطة واحدة تحت الاسم، وكل مشروع من نقطة خاصة تحت الفرع حتى لا تتطابق الخطوط.
 function rootOf(li) {
   const list = li.parentElement;
   const count = list.children.length;
-  const gap = Math.min(10, 170 / count);
+  const gap = li.dataset.in === 'branches' ? 0 : Math.min(10, 170 / count);
   const turn = (count - 1) / 2 - [...list.children].indexOf(li);
   return { x: list.offsetWidth / 2 - li.offsetLeft + turn * gap, y: -li.offsetTop };
 }
@@ -372,7 +389,7 @@ root.addEventListener('pointerdown', (event) => {
   if (!pointers.size) {
     moved = false;
     const mouse = event.pointerType === 'mouse';
-    const li = event.button === 0 && event.target.closest('.goal, .project-node')?.closest('.movable');
+    const li = event.button === 0 && event.target.closest('.goal, .project-node, .mine')?.closest('.movable');
     start = { x: event.clientX, y: event.clientY, canvas: !!event.target.closest('.canvas'), id: li && li.dataset.id, mouse };
     // بالإصبع: ضغطة مطوّلة ترفع المربع، والسحب العادي يحرّك اللوحة.
     clearTimeout(pressTimer);
@@ -425,7 +442,8 @@ root.addEventListener('gesturestart', (event) => event.preventDefault());
 // بعد السحب لا نضغط الزر الذي تحت الإصبع. والشجرة صغيرة، اللمسة تكبّر مكانها بدل أن تضغط زرًا بالغلط.
 root.addEventListener('click', (event) => {
   if (!event.detail) return;
-  const tiny = scale < 0.6 && event.target.closest('.tree') && matchMedia('(pointer: coarse)').matches;
+  const area = event.target.closest('.canvas') && part('tree')?.getBoundingClientRect();
+  const tiny = scale < 0.6 && area && event.clientX >= area.left && event.clientX <= area.right && event.clientY >= area.top && event.clientY <= area.bottom && matchMedia('(pointer: coarse)').matches;
   if (!moved && !tiny) return;
   event.preventDefault();
   event.stopPropagation();
@@ -481,16 +499,16 @@ function toggleBranch(key) {
 function renderBranch(branch, projects) {
   const key = `b-${branch.id}`;
   const open = !closed.has(key);
-  return h('li', { class: 'twig' },
+  return h('li', { class: 'twig limb movable', 'data-in': 'branches', 'data-id': branch.id }, h('div', { class: 'inner' },
     h('div', { class: 'node mine' },
       h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': key, onclick: () => toggleBranch(key) },
         h('span', { class: 'name' }, h('bdi', {}, branch.name)),
-        !open && projects.length > 0 && h('span', { class: 'percent' }, `مطوي، بداخله ${projects.length}`)),
+        (projects.length > 0 || !open) && h('span', { class: 'percent' }, eye(open), open ? '' : `مخفي، بداخله ${projects.length}`)),
       h('button', { class: 'icon', 'aria-label': `إضافة ${kindOf(branch.id)} في ${branch.name}`, 'data-key': `ba-${branch.id}`, onclick: () => openProject(null, branch.id) }, '＋'),
       h('button', { class: 'icon', 'aria-label': `تعديل فرع ${branch.name}`, 'data-key': `be-${branch.id}`, onclick: () => openBranch(branch) }, '✎')),
     open && (projects.length
       ? h('ul', { class: 'row projects' }, projects.map(renderProject))
-      : h('p', { class: 'empty' }, `اضغط ＋ لإضافة أول ${kindOf(branch.id)}.`)));
+      : h('p', { class: 'empty' }, `اضغط ＋ لإضافة أول ${kindOf(branch.id)}.`))));
 }
 
 function renderProject(project) {
@@ -501,7 +519,7 @@ function renderProject(project) {
     h('div', { class: 'node project-node' },
       h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': `p-${project.id}`, onclick: () => toggleBranch(project.id) },
         h('span', { class: 'name' }, h('bdi', {}, project.name)),
-        h('span', { class: 'percent' }, percent === null ? 'لا توجد أهداف' : `${percent}%، ${done} من ${total}`)),
+        h('span', { class: 'percent' }, (percent !== null || !open) && eye(open), percent === null ? 'لا توجد أهداف' : `${percent}%، ${done} من ${total}`)),
       h('button', { class: 'icon', 'aria-label': `تعديل ${project.name}`, 'data-key': `pe-${project.id}`, onclick: () => openProject(project) }, '✎'),
       percent !== null && h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: { width: `${percent}%` } }))),
     open && h('ul', { class: 'goals' },
@@ -514,7 +532,8 @@ function renderProject(project) {
 function renderGoal(goal, project) {
   const priority = PRIORITIES.find((p) => p.id === goal.priority);
   const days = goal.dueDate ? daysUntil(goal.dueDate) : null;
-  const date = goal.dueDate && new Date(`${goal.dueDate}T00:00`).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' });
+  const shown = goal.dueDate && !goal.hideDate; // قد يخفي المستخدم الموعد من المربع، ويبقى محفوظًا وفي التنبيهات
+  const date = shown && dateText(goal.dueDate);
   const parent = goal.children.length > 0;
   const open = !closed.has(goal.id);
   // الهدف الذي تحته أهداف: الضغط عليه يطويه، وحالته تأتي مما تحته.
@@ -529,10 +548,11 @@ function renderGoal(goal, project) {
           h('span', { class: 'goal-name' },
             h('span', { class: 'dot', role: 'img', title: priority.name, 'aria-label': priority.name }, priority.icon),
             h('bdi', { class: 'title' }, goal.title)),
-          goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'meta overdue' : 'meta' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`))),
-      !goal.done && days >= 0 && days !== null && timer(goal.dueDate, days),
+          shown && h('span', { class: !goal.done && days < 0 ? 'meta overdue' : 'meta' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`))),
+      shown && !goal.done && days >= 0 && timer(goal.dueDate, days),
       h('div', { class: 'goal-tools' },
-        parent && h('span', { class: 'count' }, h('span', { class: open ? 'chev open' : 'chev', 'aria-hidden': 'true' }), `${goal.leaves.done} من ${goal.leaves.total}`),
+        parent && h('button', { class: 'count', title: open ? 'إخفاء ما تحته' : 'إظهار ما تحته', 'data-key': `gv-${goal.id}`, 'aria-expanded': String(open), onclick: () => toggleBranch(goal.id) },
+          eye(open), `${goal.leaves.done} من ${goal.leaves.total}`),
         !goal.done && days !== null && days >= 0 && h('a', { class: 'icon', target: '_blank', rel: 'noopener noreferrer', title: 'ذكّرني في تقويم جوجل',
           'aria-label': `تذكير في تقويم جوجل: ${goal.title}`, 'data-key': `gc-${goal.id}`, href: calendarUrl(goal, project.name) }, '🔔'),
         h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎'),
@@ -619,16 +639,47 @@ function openGoal(goal) {
   drawSections(goal.section);
   place.addEventListener('change', () => drawSections());
 
+  // الموعد: بدون، أو تاريخ، أو عدد أيام يُحسب منه التاريخ.
+  const date = h('input', { type: 'date', name: 'dueDate', required: true, value: goal.dueDate || '' });
+  const count = h('input', { name: 'days', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, required: true, placeholder: 'مثال: 10' });
+  const ends = h('small', { role: 'status' });
+  const dateField = h('label', { class: 'field' }, 'التاريخ', date);
+  const countField = h('label', { class: 'field' }, 'ينتهي بعد كم يوم؟', count, ends);
+  const hide = h('label', { class: 'tick' }, h('input', { type: 'checkbox', name: 'hideDate', checked: goal.hideDate === true }), 'إخفاء الموعد والعدّاد من اللوحة');
+  const when = choices('الموعد', 'when', [{ id: 'none', name: 'بدون موعد' }, { id: 'date', name: 'تاريخ' }, { id: 'days', name: 'عدد أيام' }], goal.dueDate ? 'date' : 'none');
+  const mode = () => when.querySelector('input:checked').value;
+  const readCount = () => {
+    const text = count.value.trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const n = /^\d+$/.test(text) ? Number(text) : 0;
+    const good = n >= 1 && n <= 3650;
+    count.setCustomValidity(good || !text ? '' : 'اكتب عدد الأيام بالأرقام، من 1 إلى 3650.');
+    ends.textContent = good ? `ينتهي ${dateText(dayAfter(n), { weekday: 'long', year: 'numeric' })}` : '';
+    return good ? dayAfter(n) : null;
+  };
+  const drawWhen = () => {
+    for (const [field, input, id] of [[dateField, date, 'date'], [countField, count, 'days']]) {
+      field.hidden = input.disabled = mode() !== id;
+    }
+    hide.hidden = mode() === 'none';
+  };
+  count.addEventListener('input', readCount);
+  when.addEventListener('change', () => {
+    if (mode() === 'date') date.value = readCount() || date.value;
+    drawWhen();
+  });
+  drawWhen();
+
   const form = h('form', { onsubmit: (event) => {
     event.preventDefault();
     const data = new FormData(form);
+    const dueDate = { none: null, date: date.value, days: readCount() }[mode()] || null;
     const text = data.get('title').trim();
     if (!text) { title.value = ''; title.reportValidity(); return; }
     const [projectId, parentId] = data.get('place').split('/');
     store.saveGoal({
       ...(editing && { id: goal.id }),
       projectId, parentId: parentId || null, section: data.get('section'), title: text,
-      priority: Number(data.get('priority')), impact: Number(data.get('impact')), dueDate: data.get('dueDate') || null,
+      priority: Number(data.get('priority')), impact: Number(data.get('impact')), dueDate, hideDate: Boolean(dueDate) && data.has('hideDate'),
       ...(editing && (projectId !== goal.projectId || (parentId || null) !== (goal.parentId || null)) && { pos: null }), // مكان جديد، فيرجع للترتيب
     }, below);
     sheet.close();
@@ -637,7 +688,7 @@ function openGoal(goal) {
     h('label', { class: 'field' }, 'المكان', place), sectionBox,
     choices('الأولوية', 'priority', PRIORITIES.map((p) => ({ ...p, name: `${p.icon} ${p.name}` })), goal.priority || 2, 'wide'),
     choices('التأثير', 'impact', IMPACTS, goal.impact || 2),
-    h('label', { class: 'field' }, 'الموعد (اختياري)', h('input', { type: 'date', name: 'dueDate', value: goal.dueDate || '' })),
+    when, dateField, countField, hide,
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary' }, editing ? 'حفظ التعديل' : 'إضافة الهدف'),
       editing && h('button', { type: 'button', class: 'btn danger', onclick: async () => {

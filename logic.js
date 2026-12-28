@@ -25,6 +25,11 @@ export function todayKey(now = new Date()) {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
+// تاريخ اليوم الذي يأتي بعد n يوم.
+export function dayAfter(n, now = new Date()) {
+  return todayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
+}
+
 export function daysUntil(dueDate, today = todayKey()) {
   return Math.round((Date.parse(dueDate) - Date.parse(today)) / 86400000);
 }
@@ -146,7 +151,7 @@ export function parseBackup(text, now = Date.now()) {
   const bad = () => { throw new Error('في الملف بيانات ناقصة أو تالفة، ولم يُستورد منه شيء.'); };
   const branches = (data.branches ?? []).map((b, i) => {
     if (!isId(b?.id) || !isText(b.name, 80)) bad();
-    return { id: b.id, name: b.name.trim(), order: time(b.order, now + i), createdAt: time(b.createdAt, now), updatedAt: now };
+    return { id: b.id, name: b.name.trim(), order: time(b.order, now + i), createdAt: time(b.createdAt, now), updatedAt: now, pos: cleanPos(b.pos) };
   });
   const projects = data.projects.map((p, i) => {
     if (!isId(p?.id) || !isText(p.name, 80) || !Array.isArray(p.sections) || !p.sections.length) bad();
@@ -165,7 +170,7 @@ export function parseBackup(text, now = Date.now()) {
     if (g.dueDate && !(/^\d{4}-\d{2}-\d{2}$/.test(g.dueDate) && Number.isFinite(Date.parse(g.dueDate)))) bad();
     return {
       id: g.id, projectId: g.projectId, parentId: g.parentId ?? null, section: g.section, title: g.title.trim(),
-      priority: g.priority, impact: g.impact, dueDate: g.dueDate || null, done: g.done === true,
+      priority: g.priority, impact: g.impact, dueDate: g.dueDate || null, hideDate: Boolean(g.dueDate) && g.hideDate === true, done: g.done === true,
       doneAt: g.done === true ? time(g.doneAt, now) : null, createdAt: time(g.createdAt, now), updatedAt: now, pos: cleanPos(g.pos),
     };
   });

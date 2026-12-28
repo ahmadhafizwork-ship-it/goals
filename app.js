@@ -100,7 +100,8 @@ function toggleTheme() {
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#ffffff' : '#000000';
   try { localStorage.setItem('goals.theme', theme); } catch { /* التخزين غير متاح */ }
-  render();
+  // بدون إعادة رسم، حتى تنزلق الدائرة.
+  part('switch')?.setAttribute('aria-checked', String(theme === 'dark'));
 }
 
 function setGrid(kind) {
@@ -134,8 +135,8 @@ function render() {
         h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
         h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
       h('span', { class: `status ${kind}`, role: 'status' }, label),
-      h('button', { class: 'icon', title: isLight() ? 'الوضع الليلي' : 'الوضع النهاري', 'aria-label': isLight() ? 'التبديل إلى الوضع الليلي' : 'التبديل إلى الوضع النهاري',
-        'data-key': 'theme', onclick: toggleTheme }, isLight() ? '🌙' : '☀️'),
+      h('button', { class: 'switch', role: 'switch', title: 'الوضع الليلي', 'aria-label': 'الوضع الليلي', 'aria-checked': String(!isLight()), 'data-key': 'theme', onclick: toggleTheme },
+        h('span', { class: 'track' }, h('span', { class: 'knob' }, h('span', { class: 'sun' }, '☀️'), h('span', { class: 'moon' }, '🌙')))),
       h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
       alertsButton(projects)),
     h('main', { class: 'canvas' }, h('div', { class: 'tree' },

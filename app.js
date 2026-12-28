@@ -242,20 +242,21 @@ const homeOf = (li) => ({ x: li.offsetLeft + li.offsetWidth - li.parentElement.o
 function putBack() {
   for (const li of root.querySelectorAll('.movable')) {
     const pos = recordOf(li)?.pos;
-    if (!pos) continue;
+    if (!pos) { if (li.dataset.in === 'projects') shift(li, 0, 0); continue; }
     const home = homeOf(li);
     shift(li, pos.x - home.x, pos.y - home.y);
   }
 }
 
-// يحرّك المربع وما تحته، ويمد خطًا من مكانه الأصلي إليه.
+// يحرّك المربع وما تحته، ويمد خطًا إليه. خط المشروع يُرسم هنا دائمًا، وخط الهدف في مكانه الأصلي من CSS.
 function shift(li, dx, dy) {
   const inner = li.querySelector(':scope > .inner');
   const away = Boolean(dx || dy);
+  const project = li.dataset.in === 'projects';
   li.classList.toggle('moved', away);
   inner.style.transform = away ? `translate(${dx}px, ${dy}px)` : '';
   let link = li.querySelector(':scope > .link');
-  if (!away) { link?.remove(); return; }
+  if (!away && !project) { link?.remove(); return; }
   if (!link) {
     link = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     link.setAttribute('class', 'link');
@@ -267,16 +268,25 @@ function shift(li, dx, dy) {
   const left = inner.offsetLeft + card.offsetLeft + dx;
   const top = inner.offsetTop + card.offsetTop + dy;
   const [width, height] = [card.offsetWidth, card.offsetHeight];
-  const project = li.dataset.in === 'projects';
-  const from = { x: project ? li.offsetWidth / 2 : li.offsetWidth - 1, y: 0 };
+  const from = project ? rootOf(li) : { x: li.offsetWidth - parseFloat(getComputedStyle(li).getPropertyValue('--w')) / 2, y: 0 };
   const side = Math.min(24, height / 2);
   let end;
-  if (project && top > 12) end = { x: left + width / 2, y: top, nx: 0, ny: -1 };
+  if (project && top > from.y + 24) end = { x: left + width / 2, y: top, nx: 0, ny: -1 };
   else if (left + width < from.x - 4) end = { x: left + width, y: top + side, nx: 1, ny: 0 };
   else if (left > from.x + 4) end = { x: left, y: top + side, nx: -1, ny: 0 };
   else end = top > 0 ? { x: left + width / 2, y: top, nx: 0, ny: -1 } : { x: left + width / 2, y: top + height, nx: 0, ny: 1 };
-  const bend = clamp(Math.hypot(end.x - from.x, end.y - from.y) / 2, 10, 140);
+  let bend = clamp(Math.hypot(end.x - from.x, end.y - from.y) / 2, 10, 140);
+  if (end.ny === -1) bend = Math.min(bend, (end.y - from.y) * 0.6); // حتى لا ينزل الخط تحت المربع ثم يرجع
   link.firstChild.setAttribute('d', `M${from.x} ${from.y}C${from.x} ${from.y + bend} ${end.x + end.nx * bend} ${end.y + end.ny * bend} ${end.x} ${end.y}`);
+}
+
+// كل مشروع يخرج من نقطة خاصة تحت الفرع، حتى لا تتطابق الخطوط.
+function rootOf(li) {
+  const list = li.parentElement;
+  const count = list.children.length;
+  const gap = Math.min(10, 170 / count);
+  const turn = (count - 1) / 2 - [...list.children].indexOf(li);
+  return { x: list.offsetWidth / 2 - li.offsetLeft + turn * gap, y: -li.offsetTop };
 }
 
 function findBox() {

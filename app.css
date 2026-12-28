@@ -19,7 +19,7 @@
   --lift: 100%;
 }
 
-* { box-sizing: border-box; }
+*, ::before, ::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 /* مربعات صغيرة متساوية مثل ورق المصممين. وفي اللوحة تتحرك مع الشجرة */
 body, .canvas {
@@ -93,11 +93,11 @@ button { cursor: pointer; touch-action: manipulation; }
 .canvas { background-color: var(--bg); position: fixed; inset: 0; overflow: hidden; overflow: clip; cursor: grab; }
 #app:has(.canvas), #app:has(.canvas) * { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #app.moving, #app.moving * { cursor: grabbing; }
-.tree { --wire: 2px solid var(--soft); position: absolute; top: 0; left: 0; width: max-content; transform-origin: 0 0; display: flex; flex-direction: column; align-items: center; }
+.tree { --trunk: 8px; --wire: var(--trunk) solid var(--line); position: absolute; top: 0; left: 0; width: max-content; transform-origin: 0 0; display: flex; flex-direction: column; align-items: center; }
 .node { position: relative; border-radius: .875rem; background: var(--card); border: 2px solid var(--line); text-align: center; }
 .owner { padding: .625rem 2.5rem; background: var(--fill); border-color: var(--main); color: var(--on-main); font-size: clamp(1.6rem, 3vw, 2.5rem); }
 .row { position: relative; align-self: stretch; display: flex; justify-content: center; padding-block-start: 1.75rem; }
-.row::before, .twig::after { content: ''; position: absolute; top: 0; inset-inline-start: 50%; height: 1.75rem; border-inline-start: var(--wire); }
+.row::before, .twig::after { content: ''; position: absolute; top: 0; inset-inline-start: calc(50% - var(--trunk) / 2); height: 1.75rem; border-inline-start: var(--wire); }
 .twig { position: relative; flex: 1 0 auto; padding: 1.75rem .5rem 0; }
 .twig::before { content: ''; position: absolute; top: 0; inset-inline: 0; border-block-start: var(--wire); }
 .twig:first-child::before { inset-inline-start: 50%; }
@@ -112,29 +112,36 @@ button { cursor: pointer; touch-action: manipulation; }
 .meter { position: absolute; inset-inline: 0; bottom: 0; height: 5px; background: var(--line); }
 .meter i { display: block; height: 100%; background: var(--tone); }
 
+/* لون لكل مشروع، وسماكة الخط أربع درجات: المشروع، ثم الهدف، ثم الفرعي، ثم كل ما تحته بسماكة واحدة */
+.project { --w: 7px; }
+.goals { --w: 5px; }
+.goals .goals { --w: 3.5px; }
+.goals .goals .goals { --w: 2px; }
+.projects { padding-block-start: 3rem; }
+.projects::before, .projects > .twig::before, .projects > .twig::after { display: none; }
+
 /* المربع المسحوب: inner يتحرك، ومكانه الأصلي يبقى، و link خط يصل بينهما */
 .inner { position: relative; }
 .moved > .inner { z-index: 1; }
 .lift > .inner { z-index: 3; }
 .lift > .inner > :is(.goal, .node) { box-shadow: 0 0 0 3px var(--main), 0 12px 28px rgb(0 0 0 / .45); }
-.item.moved::before, .twig.moved::after { display: none; }
+.item.moved::before { display: none; }
 .link { position: absolute; z-index: -1; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.link path { fill: none; stroke: var(--tone); stroke-width: 2px; }
-.twig > .link path { stroke: var(--soft); }
+.link path { fill: none; stroke: var(--tone); stroke-width: var(--w); }
 
 /* الأهداف: كل مستوى ينزل تحت الذي قبله بخط جانبي */
 .goals { position: relative; margin-inline-start: .75rem; }
 .goals .goals { margin-inline-start: .375rem; }
 .item { position: relative; padding-block-start: .75rem; padding-inline-start: .875rem; }
-.item::before { content: ''; position: absolute; top: 0; inset-inline-start: 0; width: .875rem; height: 2.25rem; border: solid var(--tone); border-width: 0 0 2px; border-inline-start-width: 2px; border-end-start-radius: .5rem; }
-.item:not(:last-child)::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; border-inline-start: 2px solid var(--tone); }
+.item::before { content: ''; position: absolute; top: 0; inset-inline-start: 0; width: .875rem; height: 2.25rem; border: solid var(--tone); border-width: 0 0 var(--w); border-inline-start-width: var(--w); border-end-start-radius: .5rem; }
+.item:not(:last-child)::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; border-inline-start: var(--w) solid var(--tone); }
 .goal { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; }
 .goal.parent { border-color: var(--tone); }
 .goal.done { background: var(--done); border-color: var(--main); }
 .goal-main { width: 100%; display: flex; gap: .625rem; align-items: flex-start; padding: .75rem .75rem .25rem; border: 0; background: none; text-align: start; }
 .goal-tools { display: flex; align-items: center; justify-content: flex-end; }
 .goal-tools .icon { display: grid; place-items: center; text-decoration: none; }
-.count { display: flex; align-items: center; gap: .5rem; margin-inline: .875rem auto; font-size: .9rem; font-weight: 600; }
+.count { white-space: nowrap; display: flex; align-items: center; gap: .5rem; margin-inline: .875rem auto; font-size: .9rem; font-weight: 600; }
 .chev { width: .5rem; height: .5rem; border: solid var(--soft); border-width: 0 0 2px 2px; transform: rotate(45deg); }
 .chev.open { transform: rotate(-45deg); }
 .goal.parent .check { border-style: dashed; }
@@ -189,3 +196,7 @@ legend { padding: 0; margin-block-end: .375rem; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .gate img { border-radius: 22%; }
 .project, .colors label { --tone: color-mix(in oklab, var(--c) var(--lift), white); }
+/* ألوان أقوى على الأسود، بدل خلطها بالأبيض */
+@supports (color: oklch(from red l c h)) {
+  :root:not([data-theme="light"]) :is(.project, .colors label) { --tone: oklch(from var(--c) .7 calc(c * 1.35) h); }
+}

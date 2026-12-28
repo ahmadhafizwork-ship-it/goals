@@ -838,6 +838,43 @@ function choices(legend, name, options, selected, cls = '') {
       h('span', {}, o.color && !o.name ? '' : h('bdi', {}, o.name), o.hint && h('small', {}, o.hint)))));
 }
 
+// اختيار المكان: زر عليه المكان الحالي، يفتح تحته كل الأماكن بترتيب اللوحة وألوانها.
+function places(projects, banned, start) {
+  const spot = (project, id, name, depth) => h('label', { class: `spot d${Math.min(depth, 2)}`, style: { '--c': project.color, '--in': Math.min(depth, 5) } },
+    h('input', { type: 'radio', name: 'place', value: `${project.id}/${id}`, checked: `${project.id}/${id}` === start, required: true }),
+    h('bdi', {}, name));
+  const under = (project, goals, depth) => goals.filter((g) => !banned.has(g.id)).flatMap((g) => [spot(project, g.id, g.title, depth), ...under(project, g.children, depth + 1)]);
+  const groups = allBranches().map((b) => [b, projects.filter((p) => branchOf(p) === b.id)]).filter(([, list]) => list.length);
+  const list = h('div', { class: 'spots', id: 'spots', hidden: true }, groups.map(([branch, own]) => [
+    groups.length > 1 && h('p', { class: 'note' }, h('bdi', {}, branch.name)),
+    ...own.flatMap((p) => [spot(p, '', p.name, 0), ...under(p, tree.roots.filter((g) => g.projectId === p.id), 1)])]).flat());
+  const now = h('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'spots', 'data-key': 'place', onclick: () => show(list.hidden) });
+  const checked = () => list.querySelector('input:checked');
+
+  const draw = () => {
+    const [projectId, id] = checked().value.split('/');
+    const project = projects.find((p) => p.id === projectId);
+    const name = checked().parentElement.querySelector('bdi').textContent;
+    now.className = `spot ${id ? 'd1' : 'd0'}`;
+    now.style.setProperty('--c', project.color);
+    now.replaceChildren(h('bdi', {}, name), id ? h('small', {}, 'في ', h('bdi', {}, project.name)) : '');
+    now.setAttribute('aria-label', `المكان: ${name}${id ? `، في ${project.name}` : ''}`);
+  };
+  const show = (open) => {
+    list.hidden = !open;
+    now.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    list.scrollTop = checked().parentElement.offsetTop - list.clientHeight / 2;
+    list.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  };
+  const close = () => { show(false); now.focus({ preventScroll: true }); };
+  list.addEventListener('change', draw);
+  list.addEventListener('click', (event) => { if (event.detail && event.target.matches('input')) close(); }); // بالإصبع أو الفأرة. والأسهم تبقيها مفتوحة
+  list.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); close(); } });
+  draw();
+  return { box: h('fieldset', { class: 'places' }, h('legend', {}, 'المكان'), now, list), value: () => checked().value };
+}
+
 function openGoal(goal) {
   const editing = Boolean(goal.id);
   const node = editing ? tree.nodes.get(goal.id) : null;
@@ -847,19 +884,14 @@ function openGoal(goal) {
   const title = h('textarea', { name: 'title', rows: 2, maxlength: 300, required: true, placeholder: 'مثال: كتابة وصف الصفحة الرئيسية', value: goal.title || '' });
 
   // المكان: المشروع مباشرة، أو تحت أي هدف فيه، ما عدا الهدف نفسه وما تحته.
-  const short = (text) => (text.length > 50 ? `${text.slice(0, 50)}…` : text);
-  const options = (list, depth) => list.filter((g) => !banned.has(g.id)).flatMap((g) => [
-    h('option', { value: `${g.projectId}/${g.id}` }, `${'\u00a0\u00a0\u00a0'.repeat(depth)}↲ ${short(g.title)}`), ...options(g.children, depth + 1)]);
-  const place = h('select', { name: 'place' }, projects.map((p) => h('optgroup', { label: p.name },
-    h('option', { value: `${p.id}/` }, `${p.name} (مباشرة)`), options(tree.roots.filter((g) => g.projectId === p.id), 1))));
   const known = projects.some((p) => p.id === goal.projectId) ? goal.projectId : projects[0].id;
-  place.value = `${known}/${goal.parentId || ''}`;
-  if (!place.value) place.value = `${known}/`;
+  const start = goal.parentId && !banned.has(goal.parentId) && tree.nodes.get(goal.parentId)?.projectId === known ? `${known}/${goal.parentId}` : `${known}/`;
+  const place = places(projects, banned, start);
 
   // الهدف الفرعي يأخذ تصنيف الهدف الذي فوقه.
   const sectionBox = h('div');
   const drawSections = (selected) => {
-    const [projectId, parentId] = place.value.split('/');
+    const [projectId, parentId] = place.value().split('/');
     const { sections } = projects.find((p) => p.id === projectId);
     const ids = sections.map((s) => s.id);
     const inherited = parentId && tree.nodes.get(parentId).section;
@@ -869,7 +901,7 @@ function openGoal(goal) {
       : choices('التصنيف', 'section', sections, value));
   };
   drawSections(goal.section);
-  place.addEventListener('change', () => drawSections());
+  place.box.addEventListener('change', () => drawSections());
 
   // الموعد: بدون، أو تاريخ، أو عدد أيام يُحسب منه التاريخ.
   const date = h('input', { type: 'date', name: 'dueDate', required: true, value: goal.dueDate || '' });
@@ -926,7 +958,7 @@ function openGoal(goal) {
     sheet.close();
   } },
     h('label', { class: 'field' }, 'الهدف', title),
-    h('label', { class: 'field' }, 'المكان', place), sectionBox,
+    place.box, sectionBox,
     choices('الأولوية', 'priority', PRIORITIES.map((p) => ({ ...p, name: `${p.icon} ${p.name}` })), goal.priority || 2, 'wide'),
     choices('التأثير', 'impact', IMPACTS, goal.impact || 2),
     when, dateField, quick, countField, ends, hide,

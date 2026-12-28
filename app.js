@@ -825,7 +825,7 @@ function tick() {
 function openSheet(title, ...content) {
   sheet.replaceChildren(
     h('div', { class: 'sheet-head' }, h('h2', {}, title),
-      h('button', { type: 'button', class: 'btn small', onclick: () => sheet.close() }, '✕ إغلاق')),
+      h('button', { type: 'button', class: 'close', title: 'إغلاق', 'aria-label': 'إغلاق', onclick: () => sheet.close() }, '✕')),
     ...content);
   sheet.setAttribute('closedby', hasForm() ? 'none' : 'closerequest');
   if (!sheet.open) sheet.showModal();
@@ -1027,7 +1027,7 @@ function openProject(project, branchId = project ? branchOf(project) : MAIN_BRAN
     branches.length > 1 && choices(project ? 'المكان (اختر فرعًا ثانيًا لنقله)' : 'تحت أي فرع؟', 'branch', branches, branchId),
     choices('اللون', 'color', COLORS.map((c, i) => ({ id: c, color: c, label: `لون ${i + 1}` })), project?.color || COLORS[state.projects.length % COLORS.length], 'colors'),
     h('fieldset', {}, h('legend', {}, 'تصنيفات الأهداف'), list,
-      h('button', { type: 'button', class: 'btn small', onclick: () => addRow({ id: store.newId(), name: '' }, true) }, '➕ تصنيف')),
+      h('button', { type: 'button', class: 'btn small', onclick: () => addRow({ id: store.newId(), name: '' }, true) }, '＋ تصنيف')),
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary' }, project ? 'حفظ التعديل' : 'إضافة'),
       project && h('button', { type: 'button', class: 'btn danger', onclick: async () => {

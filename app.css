@@ -10,6 +10,7 @@
   color-scheme: dark;
   --bg: #000000; --card: #111315; --ink: #ffffff; --soft: #b4b9be; --line: #3a3e42; --grid: rgb(255 255 255 / .05); --dot: rgb(255 255 255 / .2);
   --main: #4fc795; --fill: #1f7a5c; --on-main: #ffffff; --danger: #ff9f97; --late: #46201f; --soon: #3b2f10; --none: #1a222b; --done: #12342a;
+  --sheet: rgb(24 27 30 / .84); --veil: rgb(24 27 30 / .7); --cell: rgb(255 255 255 / .06);
   --glass: rgb(30 33 37 / .62); --edge: rgb(255 255 255 / .16); --shade: rgb(0 0 0 / .45);
   --lift: 68%; --ease: cubic-bezier(.215, .61, .355, 1);
 }
@@ -17,6 +18,7 @@
   color-scheme: light;
   --bg: #ffffff; --card: #ffffff; --ink: #15191c; --soft: #555d64; --line: #cfd4d8; --grid: rgb(0 0 0 / .045); --dot: rgb(0 0 0 / .2);
   --main: #1f7a5c; --danger: #ab2f2f; --late: #fbe6e3; --soon: #fbf0d3; --none: #e9eef2; --done: #e2f1ea;
+  --sheet: rgb(244 246 247 / .88); --veil: rgb(244 246 247 / .74); --cell: rgb(255 255 255 / .8);
   --glass: rgb(255 255 255 / .78); --edge: rgb(0 0 0 / .1); --shade: rgb(0 0 0 / .14);
   --lift: 100%;
 }
@@ -52,7 +54,7 @@ button { cursor: pointer; touch-action: manipulation; }
 /* الشريطان زجاج عائم نحيف، وما تحتهما يظهر خلفهما مموّهًا. الزجاج في ::before حتى يعمل زجاج ما بداخله أيضًا */
 .top { position: fixed; inset-inline: .75rem; top: calc(.5rem + env(safe-area-inset-top)); z-index: 2; display: flex; align-items: center; gap: .5rem; max-width: 34rem; margin-inline: auto; padding: .1875rem; }
 :is(.top, .bar, .zoom, .corner)::before { content: ''; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--edge); border-radius: 99px; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); box-shadow: 0 6px 20px var(--shade), inset 0 1px 0 var(--edge); }
-@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--card) !important; } }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--card) !important; --sheet: var(--card) !important; --veil: var(--card) !important; } }
 .under { position: absolute; top: 100%; inset-inline: 0; padding-block-start: .5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; pointer-events: none; }
 .under > * { pointer-events: auto; }
 .under:empty { display: none; }
@@ -248,28 +250,36 @@ h3 { margin: 0; font-size: 1.05rem; line-height: 1.45; }
 .dots { position: absolute; inset-inline: 0; bottom: .375rem; display: flex; justify-content: center; gap: 3px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
 
-dialog { border: 0; padding: 1.25rem; background: var(--card); color: var(--ink); width: min(100%, 34rem); max-width: none; }
+/* النوافذ: زجاج عائم بعيد عن أطراف الشاشة، وكل خانة في بطاقة هادئة */
+dialog { border: 1px solid var(--edge); padding: 1rem; background: var(--sheet); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 16px 48px var(--shade), inset 0 1px 0 var(--edge); color: var(--ink); width: min(100% - 1rem, 30rem); max-width: none; font-size: .875rem; }
 dialog:focus-visible { outline: none; }
-dialog::backdrop { background: rgb(0 0 0 / .5); }
-#sheet { margin: auto auto 0; max-height: 92dvh; overflow-y: auto; border-radius: 1.25rem 1.25rem 0 0; padding-block: .75rem calc(1.25rem + env(safe-area-inset-bottom)); }
-#confirm { width: min(calc(100% - 2rem), 26rem); border-radius: 1.25rem; }
-#confirm p { margin-block-start: .5rem; color: var(--soft); }
-@media (min-width: 44rem) { #sheet { margin: auto; border-radius: 1.25rem; } }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+#sheet { margin: auto auto calc(.5rem + env(safe-area-inset-bottom)); max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top)); overflow-y: auto; scrollbar-width: none; border-radius: 1.75rem; }
+#confirm { width: min(calc(100% - 2rem), 22rem); border-radius: 1.5rem; }
+#confirm p { margin-block-start: .375rem; color: var(--soft); }
+@media (min-width: 44rem) { #sheet { margin: auto; } }
+dialog h2 { font-size: 1rem; }
+dialog .btn { min-height: 2.75rem; border: 0; border-radius: 99px; background: var(--cell); }
+dialog .btn.primary { background: var(--fill); }
+dialog .btn.small { min-height: 2.25rem; padding-block: .25rem; }
 /* يبقى ظاهرًا فوق مع التمرير، حتى يكون زر الإغلاق قريبًا دائمًا */
-.sheet-head { position: sticky; z-index: 1; top: -.75rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -.75rem -1.25rem .5rem; padding: .75rem 1.25rem .5rem; background: var(--card); }
-.sheet-head .btn { flex: none; }
-form, .menu { display: grid; gap: 1.125rem; }
-.field, legend { font-weight: 400; }
-.field input, .field textarea, .field select, .section-edit input { display: block; width: 100%; min-height: 3rem; margin-block-start: .375rem; padding: .625rem .75rem; border: 1px solid var(--soft); border-radius: .75rem; background: var(--bg); font-weight: 300; }
-:is(.field, .section-edit) :is(input, textarea, select):focus-visible { border-color: var(--main); outline-width: 1px; outline-offset: 0; }
-textarea { resize: vertical; }
+.sheet-head { position: sticky; z-index: 1; top: -1rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -1rem -1rem .25rem; padding: .625rem .75rem .5rem 1.25rem; padding-inline: 1.25rem .75rem; background: var(--veil); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.close { position: relative; flex: none; display: grid; place-items: center; width: 2.125rem; height: 2.125rem; padding: 0; border: 0; border-radius: 50%; background: var(--cell); color: var(--soft); font-size: .9rem; line-height: 1; }
+.close::after { content: ''; position: absolute; inset: -.375rem; }
+form, .menu { display: grid; gap: .625rem; }
+form > :is(.field, .choices, .places, .tick, .section-edit), form > div > .choices { padding: .5rem .875rem; border-radius: 1.125rem; background: var(--cell); }
+.field, legend { font-size: .75rem; color: var(--soft); }
+.field input, .field textarea, .section-edit input { display: block; width: 100%; min-height: 2rem; padding: .125rem 0; border: 0; background: none; color: var(--ink); font-size: 1rem; font-weight: 300; }
+.field :is(input, textarea):focus-visible { outline: none; }
+.field:has(:focus-visible) { box-shadow: inset 0 0 0 1px var(--main); }
+textarea { resize: none; field-sizing: content; min-height: 3.25rem !important; }
 [hidden] { display: none !important; }
 .ends { color: var(--soft); }
 .ends:empty { display: none; }
-.tick { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; cursor: pointer; }
+.tick { display: flex; align-items: center; gap: .625rem; min-height: 2.5rem; cursor: pointer; }
 .tick input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--fill); }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-legend { padding: 0; margin-block-end: .375rem; }
+legend { padding: 0; margin-block-end: .25rem; }
 /* اختيار مكان الهدف: نفس ألوان اللوحة ودرجاتها */
 .d0 { --l: .42; --k: 80%; }
 .d1 { --l: .48; --k: 91%; }
@@ -292,21 +302,36 @@ button.spot[aria-expanded="true"]::after { transform: translateY(2px) rotate(225
 .spots .spot:has(:checked)::after { border: 5px solid #fff; }
 .spot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .spots .spot:has(:focus-visible) { outline: 2px solid #fff; outline-offset: -3px; }
-.choices { display: flex; flex-wrap: wrap; gap: .5rem; }
-.choices.wide { display: grid; grid-template-columns: 1fr 1fr; }
-.choices legend { float: none; }
+.places legend { float: inline-start; width: 100%; }
+.places legend + * { clear: both; }
+form > div:has(> [type=hidden]) { display: none; }
+/* العنوان والخيارات القصيرة في سطر واحد. العائم في legend يجعله عنصرًا عاديًا داخل السطر */
+.choices { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .125rem; }
+.choices legend { float: inline-start; margin: 0; margin-inline-end: auto; padding-inline-end: .5rem; }
+.choices:has([name="quick"]) legend, .colors legend { flex-basis: 100%; }
+.choices:has([name="quick"]), .colors { justify-content: flex-start; row-gap: .25rem; }
+.choices.wide { display: grid; grid-template-columns: 1fr 1fr; gap: .375rem; }
+.choices.wide legend { grid-column: 1 / -1; }
 .choices label { position: relative; cursor: pointer; }
-.choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.choices label > span { display: grid; align-content: center; min-height: 2.75rem; height: 100%; padding: .375rem .875rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--bg); }
-.choices.wide label > span { padding-inline: .625rem; font-size: .95rem; }
-.choices input:checked + span { border-color: var(--main); background: color-mix(in srgb, var(--main) 16%, var(--bg)); }
-.choices input:focus-visible + span { outline: 2px solid var(--main); outline-offset: 2px; }
-.colors label > span { width: 2.75rem; padding: 0; border-radius: 50%; background: var(--tone); border: 0; }
+.choices input { position: absolute; inset: -.25rem 0; width: 100%; height: calc(100% + .5rem); margin: 0; opacity: 0; cursor: pointer; }
+.choices label > span { display: grid; align-content: center; min-height: 2rem; height: 100%; padding: .125rem .75rem; border: 1px solid transparent; border-radius: 99px; }
+.choices.wide label > span { padding: .375rem .75rem; border-radius: .875rem; background: var(--cell); font-size: .8125rem; line-height: 1.5; }
+.choices.wide input:not(:checked) + span { border-color: var(--line); }
+.choices.colors { column-gap: .25rem; }
+form .section-edit { padding: .125rem .375rem .125rem .875rem; padding-inline: .875rem .375rem; border-radius: 1.125rem; background: var(--cell); }
+.choices.wide small { font-size: .7rem; }
+.choices input:checked + span { border-color: color-mix(in srgb, var(--main) 55%, transparent); background: color-mix(in srgb, var(--main) 18%, transparent); }
+.choices input:focus-visible + span { outline: 2px solid var(--main); outline-offset: 1px; }
+.colors label > span { width: 2.25rem; min-height: 2.25rem; padding: 0; border-radius: 50%; background: var(--tone); border: 0; }
 .colors input:checked + span { background: var(--tone); box-shadow: inset 0 0 0 3px var(--card), 0 0 0 3px var(--tone); }
 .section-edit { display: grid; gap: .5rem; margin-block-end: .5rem; }
 .section-edit li { display: flex; align-items: center; gap: .25rem; }
-.section-edit input { margin: 0; }
-.actions { display: flex; gap: .625rem; margin-block-start: .75rem; }
+.section-edit input { padding-inline: .25rem; }
+.actions { display: flex; gap: .5rem; margin-block-start: .625rem; }
+/* الحفظ يبقى قريبًا تحت مهما طالت النافذة */
+form .actions { position: sticky; z-index: 1; bottom: 0; margin: 0; }
+form .actions .btn { box-shadow: 0 6px 20px var(--shade); }
+form .actions .btn.danger { background: color-mix(in srgb, var(--danger) 16%, var(--card)); }
 .actions .btn:first-child { flex: 1; }
 
 .gate { min-height: 85dvh; display: grid; align-content: center; justify-items: center; gap: 1rem; text-align: center; }
@@ -319,13 +344,13 @@ button.spot[aria-expanded="true"]::after { transform: translateY(2px) rotate(225
 
 /* الحركة: قصيرة وهادئة. وحركة المربعات واللوحة في app.js */
 :is(.btn, .icon, .corner, .arrange, .layout button, .day, .choices label > span, .goal, .check) { transition: background-color .22s, border-color .22s, color .22s, box-shadow .22s; }
-:is(.field, .section-edit) :is(input, textarea, select) { transition: border-color .22s; }
+.field { transition: box-shadow .22s; }
 @media (hover: hover) { :is(.icon, .btn:not(.primary), .corner, .arrange):hover { background-color: color-mix(in srgb, var(--ink) 8%, var(--card)); } }
 dialog { opacity: 0; transform: translateY(1.5rem); transition: opacity .28s var(--ease), transform .28s var(--ease), display .28s allow-discrete, overlay .28s allow-discrete; }
 dialog::backdrop { opacity: 0; transition: opacity .28s, display .28s allow-discrete, overlay .28s allow-discrete; }
 dialog:not([open]) { pointer-events: none; }
 dialog[open], dialog[open]::backdrop { opacity: 1; transform: none; }
-form :is(.field, .choices) { transition: opacity .28s var(--ease), transform .28s var(--ease); }
+form :is(.field, .choices) { transition: opacity .28s var(--ease), transform .28s var(--ease), box-shadow .22s; }
 @starting-style {
   dialog[open] { opacity: 0; transform: translateY(1.5rem); }
   dialog[open]::backdrop { opacity: 0; }

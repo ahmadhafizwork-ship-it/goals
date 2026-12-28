@@ -95,7 +95,7 @@ function statusInfo() {
 }
 
 const byOrder = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
-const allBranches = () => [MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
+const allBranches = () => [state.branches.find((b) => b.id === MAIN_BRANCH.id) || MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
 const branchOf = (project) => (state.branches.some((b) => b.id === project.branch) ? project.branch : MAIN_BRANCH.id);
 const allProjects = () => [...state.projects].sort(byOrder);
 // نسمي ما تحت «مشاريعي» مشروعًا، وما تحت غيره قسمًا.
@@ -254,14 +254,13 @@ function toggleBranch(key) {
 function renderBranch(branch, projects) {
   const key = `b-${branch.id}`;
   const open = !closed.has(key);
-  const main = branch.id === MAIN_BRANCH.id;
   return h('li', { class: 'twig' },
     h('div', { class: 'node mine' },
       h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': key, onclick: () => toggleBranch(key) },
         h('span', { class: 'name' }, h('bdi', {}, branch.name)),
         !open && projects.length > 0 && h('span', { class: 'percent' }, `مطوي، بداخله ${projects.length}`)),
       h('button', { class: 'icon', 'aria-label': `إضافة ${kindOf(branch.id)} في ${branch.name}`, 'data-key': `ba-${branch.id}`, onclick: () => openProject(null, branch.id) }, '＋'),
-      !main && h('button', { class: 'icon', 'aria-label': `تعديل فرع ${branch.name}`, 'data-key': `be-${branch.id}`, onclick: () => openBranch(branch) }, '✎')),
+      h('button', { class: 'icon', 'aria-label': `تعديل فرع ${branch.name}`, 'data-key': `be-${branch.id}`, onclick: () => openBranch(branch) }, '✎')),
     open && (projects.length
       ? h('ul', { class: 'row projects' }, projects.map(renderProject))
       : h('p', { class: 'empty' }, `اضغط ＋ لإضافة أول ${kindOf(branch.id)}.`)));
@@ -406,7 +405,7 @@ function openBranch(branch) {
     h('label', { class: 'field' }, 'اسم الفرع', name),
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary' }, branch ? 'حفظ التعديل' : 'إضافة الفرع'),
-      branch && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+      branch && branch.id !== MAIN_BRANCH.id && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
         if (state.projects.some((p) => p.branch === branch.id)) return toast('في هذا الفرع أقسام. انقلها أو احذفها أولًا.');
         if (await ask(`حذف فرع «${branch.name}»؟`, 'الفرع فارغ، ولن يُحذف معه شيء.', 'حذف الفرع')) { store.deleteBranch(branch.id); sheet.close(); }
       } }, 'حذف')));
@@ -446,7 +445,7 @@ function openProject(project, branchId = project ? branchOf(project) : MAIN_BRAN
     sheet.close();
   } },
     h('label', { class: 'field' }, 'الاسم', name),
-    branches.length > 1 && choices('تحت', 'branch', branches, branchId),
+    branches.length > 1 && choices(project ? 'المكان (اختر فرعًا ثانيًا لنقله)' : 'تحت أي فرع؟', 'branch', branches, branchId),
     choices('اللون', 'color', COLORS.map((c, i) => ({ id: c, color: c, label: `لون ${i + 1}` })), project?.color || COLORS[state.projects.length % COLORS.length], 'colors'),
     h('fieldset', {}, h('legend', {}, 'تصنيفات الأهداف'), list,
       h('button', { type: 'button', class: 'btn small', onclick: () => addRow({ id: store.newId(), name: '' }, true) }, '➕ تصنيف')),

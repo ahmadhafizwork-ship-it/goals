@@ -1,4 +1,5 @@
 // الدخول والحفظ والمزامنة.
+import { MAIN_BRANCH } from './logic.js';
 import {
   initializeApp, getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
@@ -106,7 +107,9 @@ const strip = ({ id, ...data }) => data;
 
 export function saveBranch({ id, name }) {
   const now = Date.now();
-  if (id) commit([{ type: 'update', in: 'branches', id, data: { name, updatedAt: now } }]);
+  // الفرع الأساسي لا يُحفظ إلا بعد تغيير اسمه، لذلك قد لا يكون موجودًا بعد.
+  if (id === MAIN_BRANCH.id) commit([{ type: 'set', in: 'branches', id, data: { name, order: 0, createdAt: now, updatedAt: now } }]);
+  else if (id) commit([{ type: 'update', in: 'branches', id, data: { name, updatedAt: now } }]);
   else commit([{ type: 'set', in: 'branches', id: newId(), data: { name, order: now, createdAt: now, updatedAt: now } }]);
 }
 

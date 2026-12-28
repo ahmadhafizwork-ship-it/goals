@@ -215,8 +215,8 @@ form, .menu { display: grid; gap: 1.125rem; }
 .field input, .field textarea, .field select, .section-edit input { display: block; width: 100%; min-height: 3rem; margin-block-start: .375rem; padding: .625rem .75rem; border: 1px solid var(--soft); border-radius: .75rem; background: var(--bg); font-weight: 400; }
 textarea { resize: vertical; }
 [hidden] { display: none !important; }
-.field small { display: block; margin-block-start: .375rem; }
-.field small:empty { display: none; }
+.ends { color: var(--soft); }
+.ends:empty { display: none; }
 .tick { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; cursor: pointer; }
 .tick input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--fill); }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }

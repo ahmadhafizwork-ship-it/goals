@@ -721,27 +721,36 @@ function openGoal(goal) {
   // الموعد: بدون، أو تاريخ، أو عدد أيام يُحسب منه التاريخ.
   const date = h('input', { type: 'date', name: 'dueDate', required: true, value: goal.dueDate || '' });
   const count = h('input', { name: 'days', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, required: true, placeholder: 'مثال: 10' });
-  const ends = h('small', { role: 'status' });
+  const ends = h('p', { class: 'ends', role: 'status' });
+  const quick = choices('ينتهي بعد', 'quick', [{ id: 1, name: 'يوم' }, { id: 2, name: 'يومين' }, { id: 3, name: '3 أيام' }, { id: 4, name: '4 أيام' }, { id: 'other', name: 'عدد آخر' }]);
+  const picked = () => quick.querySelector('input:checked')?.value;
   const dateField = h('label', { class: 'field' }, 'التاريخ', date);
-  const countField = h('label', { class: 'field' }, 'ينتهي بعد كم يوم؟', count, ends);
+  const countField = h('label', { class: 'field' }, 'اكتب عدد الأيام', count);
   const hide = h('label', { class: 'tick' }, h('input', { type: 'checkbox', name: 'hideDate', checked: goal.hideDate === true }), 'إخفاء الموعد والعدّاد من اللوحة');
   const when = choices('الموعد', 'when', [{ id: 'none', name: 'بدون موعد' }, { id: 'date', name: 'تاريخ' }, { id: 'days', name: 'عدد أيام' }], goal.dueDate ? 'date' : 'none');
   const mode = () => when.querySelector('input:checked').value;
   const readCount = () => {
-    const text = count.value.trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const other = picked() === 'other';
+    const text = (other ? count.value : picked() ?? '').trim().replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
     const n = /^\d+$/.test(text) ? Number(text) : 0;
     const good = n >= 1 && n <= 3650;
-    count.setCustomValidity(good || !text ? '' : 'اكتب عدد الأيام بالأرقام، من 1 إلى 3650.');
+    count.setCustomValidity(good || !text || !other ? '' : 'اكتب عدد الأيام بالأرقام، من 1 إلى 3650.');
     ends.textContent = good ? `ينتهي ${dateText(dayAfter(n), { weekday: 'long', year: 'numeric' })}` : '';
     return good ? dayAfter(n) : null;
   };
   const drawWhen = () => {
-    for (const [field, input, id] of [[dateField, date, 'date'], [countField, count, 'days']]) {
-      field.hidden = input.disabled = mode() !== id;
-    }
+    const days = mode() === 'days';
+    dateField.hidden = date.disabled = mode() !== 'date';
+    quick.hidden = quick.disabled = ends.hidden = !days;
+    countField.hidden = count.disabled = !days || picked() !== 'other';
     hide.hidden = mode() === 'none';
   };
   count.addEventListener('input', readCount);
+  quick.addEventListener('change', () => {
+    readCount();
+    drawWhen();
+    if (picked() === 'other') count.focus();
+  });
   when.addEventListener('change', () => {
     if (mode() === 'date') date.value = readCount() || date.value;
     drawWhen();
@@ -767,7 +776,7 @@ function openGoal(goal) {
     h('label', { class: 'field' }, 'المكان', place), sectionBox,
     choices('الأولوية', 'priority', PRIORITIES.map((p) => ({ ...p, name: `${p.icon} ${p.name}` })), goal.priority || 2, 'wide'),
     choices('التأثير', 'impact', IMPACTS, goal.impact || 2),
-    when, dateField, countField, hide,
+    when, dateField, quick, countField, ends, hide,
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary' }, editing ? 'حفظ التعديل' : 'إضافة الهدف'),
       editing && h('button', { type: 'button', class: 'btn danger', onclick: async () => {

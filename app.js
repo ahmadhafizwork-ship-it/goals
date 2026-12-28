@@ -1,9 +1,10 @@
 import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS,
-  todayKey, daysUntil, dueText, compareGoals, progress, alerts, parseBackup,
+  todayKey, daysUntil, dueText, compareGoals, progress, alerts, parseBackup, calendarUrl,
 } from './logic.js';
 
+const OWNER = 'أحمد حافظ';
 const root = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const confirmBox = document.getElementById('confirm');
@@ -101,21 +102,29 @@ function render() {
   const focusKey = root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   const projects = [...state.projects].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
   const [kind, label] = statusInfo();
+  const oldChart = root.querySelector('.chart');
+  const scroll = oldChart?.scrollLeft;
 
   root.replaceChildren(
     h('header', { class: 'top' },
-      h('h1', {}, 'مشاريعي'),
       h('span', { class: `status ${kind}`, role: 'status' }, label),
       h('button', { class: 'icon', 'aria-label': 'النسخة الاحتياطية والحساب', 'data-key': 'menu', onclick: openMenu }, '⋯')),
     h('main', {},
       renderAlerts(projects),
-      projects.length
-        ? h('ul', { class: 'tree' }, projects.map(renderProject))
-        : h('div', { class: 'empty' }, h('p', {}, 'ابدأ بإضافة أول مشروع، ثم أضف أهدافه.'))),
+      h('div', { class: 'chart' }, h('div', { class: 'tree' },
+        h('h1', { class: 'node owner' }, OWNER),
+        h('h2', { class: 'node mine' }, 'مشاريعي'),
+        projects.length
+          ? h('ul', { class: 'projects' }, projects.map(renderProject))
+          : h('p', { class: 'empty' }, 'ابدأ بإضافة أول مشروع، ثم أضف أهدافه.')))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
       h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع')),
   );
+  // نحافظ على مكان التمرير عند كل تحديث، ونبدأ من منتصف الشجرة تحت الاسم.
+  const chart = root.querySelector('.chart');
+  if (oldChart) chart.scrollLeft = scroll;
+  else chart.scrollLeft = -(chart.scrollWidth - chart.clientWidth) / 2;
   if (focusKey) root.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -143,42 +152,26 @@ function toggleBranch(key) {
 }
 
 function renderProject(project) {
-  const goals = state.goals.filter((g) => g.projectId === project.id);
+  const goals = state.goals.filter((g) => g.projectId === project.id).sort(compareGoals);
   const { done, total, percent } = progress(goals);
   const open = !closed.has(project.id);
-  const known = new Set(project.sections.map((s) => s.id));
-  const strays = goals.filter((g) => !known.has(g.section));
-  const sections = strays.length ? [...project.sections, { id: '', name: 'بدون قسم' }] : project.sections;
-
   return h('li', { class: 'project', style: { '--c': project.color } },
-    h('div', { class: 'project-head' },
+    h('div', { class: 'node project-node' },
       h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': `p-${project.id}`, onclick: () => toggleBranch(project.id) },
-        h('span', { class: 'chev', 'aria-hidden': 'true' }),
         h('span', { class: 'name' }, h('bdi', {}, project.name)),
-        h('span', { class: 'percent' }, percent === null ? 'لا توجد أهداف' : h('span', {}, `${percent}%`, h('small', {}, `${done} من ${total}`)))),
-      h('button', { class: 'icon', 'aria-label': `تعديل مشروع ${project.name}`, 'data-key': `pe-${project.id}`, onclick: () => openProject(project) }, '✎')),
-    percent !== null && h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: { width: `${percent}%` } })),
-    open && h('ul', { class: 'sections' }, sections.map((section) =>
-      renderSection(project, section, section.id ? goals.filter((g) => g.section === section.id) : strays))));
+        h('span', { class: 'percent' }, percent === null ? 'لا توجد أهداف' : `${percent}%، ${done} من ${total}`)),
+      h('button', { class: 'icon', 'aria-label': `تعديل مشروع ${project.name}`, 'data-key': `pe-${project.id}`, onclick: () => openProject(project) }, '✎'),
+      percent !== null && h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: { width: `${percent}%` } }))),
+    open && h('ul', { class: 'goals' },
+      goals.map((goal) => renderGoal(goal, project)),
+      h('li', { class: 'goal-add' }, h('button', { class: 'btn small', 'aria-label': `إضافة هدف في ${project.name}`, 'data-key': `pa-${project.id}`,
+        onclick: () => openGoal({ projectId: project.id }) }, '＋ هدف'))));
 }
 
-function renderSection(project, section, goals) {
-  const key = `${project.id}/${section.id}`;
-  const open = !closed.has(key);
-  return h('li', { class: 'section' },
-    h('div', { class: 'section-head' },
-      h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': `s-${key}`, onclick: () => toggleBranch(key) },
-        h('span', { class: 'chev', 'aria-hidden': 'true' }),
-        h('span', { class: 'name' }, h('bdi', {}, section.name)),
-        goals.length > 0 && h('small', {}, `${goals.filter((g) => g.done).length} من ${goals.length}`)),
-      section.id && h('button', { class: 'icon', 'aria-label': `إضافة هدف في ${section.name}`, 'data-key': `sa-${key}`,
-        onclick: () => openGoal({ projectId: project.id, section: section.id }) }, '＋')),
-    open && goals.length > 0 && h('ul', { class: 'goals' }, goals.sort(compareGoals).map(renderGoal)));
-}
-
-function renderGoal(goal) {
+function renderGoal(goal, project) {
   const priority = PRIORITIES.find((p) => p.id === goal.priority);
   const impact = IMPACTS.find((i) => i.id === goal.impact);
+  const section = project.sections.find((s) => s.id === goal.section);
   const days = goal.dueDate ? daysUntil(goal.dueDate) : null;
   const date = goal.dueDate && new Date(`${goal.dueDate}T00:00`).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' });
   return h('li', { class: goal.done ? 'goal done' : 'goal' },
@@ -189,8 +182,12 @@ function renderGoal(goal) {
         h('span', { class: 'meta' },
           h('span', {}, `${priority.icon} ${priority.name}`),
           h('span', {}, `تأثير ${impact.name}`),
+          section && h('span', {}, h('bdi', {}, section.name)),
           goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'overdue' : '' }, goal.done ? date : `${date}، ${dueText(days)}`)))),
-    h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎'));
+    h('div', { class: 'goal-tools' },
+      !goal.done && days !== null && days >= 0 && h('a', { class: 'icon', target: '_blank', rel: 'noopener noreferrer', title: 'ذكّرني في تقويم جوجل',
+        'aria-label': `تذكير في تقويم جوجل: ${goal.title}`, 'data-key': `gc-${goal.id}`, href: calendarUrl(goal, project.name) }, '🔔'),
+      h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎')));
 }
 
 /* ---------- النماذج ---------- */

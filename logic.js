@@ -66,6 +66,15 @@ export function alerts(projects, goals, today = todayKey()) {
   };
 }
 
+// رابط يفتح تقويم جوجل بموعد جاهز الساعة 9 صباحًا بتوقيت المستخدم، ولا يُحفظ إلا إذا ضغط حفظ.
+export function calendarUrl(goal, projectName) {
+  const day = goal.dueDate.replaceAll('-', '');
+  const query = new URLSearchParams({
+    action: 'TEMPLATE', text: `${goal.title} (${projectName})`, dates: `${day}T090000/${day}T093000`,
+  });
+  return `https://calendar.google.com/calendar/render?${query}`;
+}
+
 const isId = (v) => typeof v === 'string' && /^[\w-]{1,128}$/.test(v);
 const isText = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
 const time = (v, fallback) => (Number.isFinite(v) ? v : fallback);

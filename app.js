@@ -228,7 +228,7 @@ function flow(was) {
     if (!old || old.up !== now.up) { li.animate([{ opacity: 0 }, { opacity: 1 }], time); continue; }
     const [dx, dy] = [old.x - now.x, old.y - now.y];
     if (Math.abs(dx) + Math.abs(dy) > 0.5) li.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], time);
-    if (old.done !== now.done) li.querySelector('.goal').animate([{ backgroundColor: old.done ? 'var(--done)' : 'var(--card)' }, {}], time);
+    if (old.done !== now.done) li.querySelector('.goal').animate([{ backgroundColor: old.done ? 'var(--over)' : 'var(--level)' }, {}], time);
     if (old.percent && now.percent && old.percent !== now.percent) li.querySelector('.meter > i').animate([{ width: old.percent }, {}], time);
   }
   if (!asList) glide(was.shown);

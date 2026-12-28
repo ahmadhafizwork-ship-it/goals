@@ -110,19 +110,19 @@ button { cursor: pointer; touch-action: manipulation; }
 .tree { pointer-events: none; }
 .tree :is(.node, .goal, .btn) { pointer-events: auto; }
 .node { position: relative; border-radius: .875rem; background: var(--card); border: 1.5px solid var(--line); text-align: center; }
-.owner { padding: .625rem 2.5rem; background: var(--fill); border-color: var(--main); color: var(--on-main); font-size: clamp(1.6rem, 3vw, 2.5rem); }
+.owner { padding: .625rem 2.5rem; font-size: clamp(1.6rem, 3vw, 2.5rem); }
 .row { position: relative; align-self: stretch; display: flex; justify-content: center; padding-block-start: 1.75rem; }
 .twig { position: relative; flex: 1 0 auto; padding: 1.75rem .5rem 0; }
 .limb { --w: 4px; --tone: var(--line); }
-.mine { display: flex; align-items: center; width: fit-content; min-width: 14rem; margin-inline: auto; border-color: var(--main); }
+.mine { display: flex; align-items: center; width: fit-content; min-width: 14rem; margin-inline: auto; }
 .project { flex: 1 0 16rem; width: 16rem; max-width: 24rem; }
-.project-node { display: flex; align-items: center; overflow: hidden; border-color: var(--tone); }
+.project-node { display: flex; align-items: center; overflow: hidden; }
 .branch { flex: 1; min-width: 0; display: grid; min-height: 3rem; align-content: center; padding: .375rem .75rem; border: 0; background: none; }
 .branch .name { font-size: 1.2rem; font-weight: 500; line-height: 1.45; }
 .project-node .branch { min-height: 4.25rem; padding-inline-start: 2.75rem; }
 .percent { font-size: .9rem; color: var(--soft); }
 .meter { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: var(--line); }
-.meter i { display: block; height: 100%; background: var(--tone); }
+.meter i { display: block; height: 100%; background: var(--ink); }
 
 /* لون لكل مشروع، وسماكة الخط أربع درجات: المشروع، ثم الهدف، ثم الفرعي، ثم كل ما تحته بسماكة واحدة */
 .project { --w: 4px; }
@@ -146,9 +146,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .item { position: relative; padding-block-start: .75rem; padding-inline-start: .875rem; }
 .item::before { content: ''; position: absolute; top: 0; inset-inline-start: 0; width: .875rem; height: 2.25rem; border: solid var(--tone); border-width: 0 0 var(--w); border-inline-start-width: var(--w); border-end-start-radius: .5rem; }
 .item:not(:last-child)::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; border-inline-start: var(--w) solid var(--tone); }
-.goal { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; }
-.goal.parent { border-color: var(--tone); }
-.goal.done { background: var(--done); border-color: var(--main); }
+.goal { border: 1px solid; border-radius: .75rem; }
 .goal-main { width: 100%; display: flex; gap: .625rem; align-items: flex-start; padding: .75rem .75rem .25rem; border: 0; background: none; text-align: start; }
 .goal-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 .goal-tools .icon { width: 2.5rem; display: grid; place-items: center; text-decoration: none; }
@@ -167,7 +165,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .timer { display: inline-block; margin-inline-start: .375rem; padding-inline: .5rem; border: 1px solid var(--line); border-radius: 99px; font-size: .75rem; white-space: nowrap; }
 .timer b { font-weight: 400; font-variant-numeric: tabular-nums; }
 .timer.near { background: var(--soon); color: var(--ink); }
-.overdue { color: var(--danger); font-weight: 400; }
+.overdue { display: inline-block; padding-inline: .5rem; border-radius: 99px; background: var(--late); color: var(--danger); font-weight: 400; }
 .goal.done .title { text-decoration: line-through; color: var(--soft); }
 .goal.done .check { background: var(--fill); border-color: var(--main); color: var(--on-main); }
 
@@ -274,6 +272,25 @@ form :is(.field, .choices) { transition: opacity .28s var(--ease), transform .28
   dialog[open]::backdrop { opacity: 0; }
   form :is(.field, .choices) { opacity: 0; transform: translateY(-.375rem); }
 }
+/* المربع كله بلونه: الاسم أغمق درجة، وتحته أربع درجات تفتح بالتدريج: الفرع، المشروع، الهدف، ثم الفرعي وكل ما تحته.
+   l درجة الإضاءة، و k بديلها في المتصفحات القديمة */
+.owner { --c: #1f7a5c; --l: .3; --k: 58%; }
+.mine { --c: #1f7a5c; --l: .36; --k: 69%; }
+.project { --l: .42; --k: 80%; }
+.goals { --l: .48; --k: 91%; }
+.goals .goals { --l: .54; --k: 100%; }
+:is(.owner, .mine, .project-node, .goal) {
+  --level: color-mix(in oklab, var(--c) var(--k), black);
+  --over: color-mix(in oklab, var(--level) 38%, #15191c);
+  --ink: #fff; --soft: rgb(255 255 255 / .92); --line: rgb(255 255 255 / .35); --card: transparent; --main: #fff;
+  --late: #46201f; --soon: #3b2f10; --danger: #ffd0cb;
+  background: var(--level); border-color: color-mix(in oklab, var(--level) 78%, white); color: var(--ink);
+}
+@supports (color: oklch(from red l c h)) {
+  :is(.owner, .mine, .project-node, .goal) { --level: oklch(from var(--c) var(--l) calc(c * .9) h); }
+}
+.goal.done { background: var(--over); }
+.goal .dot { text-shadow: 0 0 2px #fff; }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { transition: none !important; } }
 .gate img { border-radius: 22%; }
 .project, .colors label, .dots i { --tone: color-mix(in oklab, var(--c) var(--lift), white); }

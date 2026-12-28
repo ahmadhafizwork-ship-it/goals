@@ -5,17 +5,29 @@
 @font-face { font-family: Plex; font-weight: 600; font-display: swap; src: url(vendor/plex-latin-600.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
 @font-face { font-family: Plex; font-weight: 700; font-display: swap; src: url(vendor/plex-latin-700.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
 
-/* غامق دائمًا، مهما كان وضع الجهاز. main للخطوط والحدود، و fill للخلفيات التي فوقها كلام أبيض */
+/* الوضع يختاره المستخدم من الزر، والليلي هو الأساس. main للخطوط والحدود، و fill للخلفيات التي فوقها كلام أبيض */
 :root {
   color-scheme: dark;
-  --bg: #0d1117; --card: #161b22; --ink: #ffffff; --soft: #b1bac4; --line: #3d444d;
-  --main: #4fc795; --fill: #1f7a5c; --on-main: #ffffff; --danger: #ff9f97; --late: #46201f; --soon: #3b2f10; --none: #1c2836; --done: #12342a;
+  --bg: #000000; --card: #111315; --ink: #ffffff; --soft: #b4b9be; --line: #3a3e42; --grid: rgb(255 255 255 / .055); --grid-strong: rgb(255 255 255 / .085);
+  --main: #4fc795; --fill: #1f7a5c; --on-main: #ffffff; --danger: #ff9f97; --late: #46201f; --soon: #3b2f10; --none: #1a222b; --done: #12342a;
+  --lift: 68%;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff; --card: #ffffff; --ink: #15191c; --soft: #555d64; --line: #cfd4d8; --grid: rgb(0 0 0 / .05); --grid-strong: rgb(0 0 0 / .085);
+  --main: #1f7a5c; --danger: #ab2f2f; --late: #fbe6e3; --soon: #fbf0d3; --none: #e9eef2; --done: #e2f1ea;
+  --lift: 100%;
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-/* شبكة نقاط خفيفة مثل محرر البرمجة */
-body { margin: 0; background: var(--bg) radial-gradient(#232b35 1px, transparent 1.5px) 0 0 / 24px 24px; color: var(--ink); font: 400 1rem/1.6 Plex, Tahoma, 'Noto Sans Arabic', sans-serif; overflow-wrap: anywhere; }
+/* مربعات صغيرة مثل ورق المصممين، وخط أوضح قليلًا كل خمسة */
+body {
+  margin: 0; color: var(--ink); background-color: var(--bg);
+  background-image: linear-gradient(var(--grid-strong) 1px, transparent 1px), linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px),
+    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+  font: 400 1rem/1.6 Plex, Tahoma, 'Noto Sans Arabic', sans-serif; overflow-wrap: anywhere; }
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 h1 { font-size: 1.6rem; line-height: 1.35; }
@@ -30,7 +42,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .loading { padding-block: 40vh; text-align: center; color: var(--soft); }
 
 .top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .5rem; margin-inline: -1rem; padding: .375rem 1rem; background: var(--bg); }
-.zoom { display: flex; align-items: center; margin-inline-end: auto; border: 1px solid var(--line); border-radius: 99px; background: var(--card); }
+.status { min-width: 0; }
+.zoom { flex: none; display: flex; align-items: center; margin-inline-end: auto; border: 1px solid var(--line); border-radius: 99px; background: var(--card); }
 .zoom .all { min-width: 3rem; min-height: 2.75rem; padding-inline: .5rem 1rem; border: 0; background: none; font-weight: 600; }
 .status { font-size: .875rem; font-weight: 600; color: var(--soft); }
 .status.ok { color: var(--main); }
@@ -143,4 +156,4 @@ legend { padding: 0; margin-block-end: .375rem; }
 #toast.show { opacity: 1; visibility: visible; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .gate img { border-radius: 22%; }
-.project, .colors label { --tone: color-mix(in oklab, var(--c) 68%, white); }
+.project, .colors label { --tone: color-mix(in oklab, var(--c) var(--lift), white); }

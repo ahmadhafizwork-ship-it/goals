@@ -94,6 +94,15 @@ function statusInfo() {
   return navigator.onLine ? ['ok', 'تم الحفظ ✓'] : ['wait', 'بدون نت'];
 }
 
+const isLight = () => document.documentElement.dataset.theme === 'light';
+function toggleTheme() {
+  const theme = isLight() ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#ffffff' : '#000000';
+  try { localStorage.setItem('goals.theme', theme); } catch { /* التخزين غير متاح */ }
+  render();
+}
+
 const byOrder = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
 const allBranches = () => [state.branches.find((b) => b.id === MAIN_BRANCH.id) || MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
 const branchOf = (project) => (state.branches.some((b) => b.id === project.branch) ? project.branch : MAIN_BRANCH.id);
@@ -122,6 +131,8 @@ function render() {
         h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
         h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
       h('span', { class: `status ${kind}`, role: 'status' }, label),
+      h('button', { class: 'icon', title: isLight() ? 'الوضع الليلي' : 'الوضع النهاري', 'aria-label': isLight() ? 'التبديل إلى الوضع الليلي' : 'التبديل إلى الوضع النهاري',
+        'data-key': 'theme', onclick: toggleTheme }, isLight() ? '🌙' : '☀️'),
       h('button', { class: 'icon', 'aria-label': 'النسخة الاحتياطية والحساب', 'data-key': 'menu', onclick: openMenu }, '⋯')),
     h('main', {},
       renderAlerts(projects),

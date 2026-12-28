@@ -1,5 +1,5 @@
 // غيّر رقم الإصدار مع كل تعديل على أي ملف، حتى تصل النسخة الجديدة للأجهزة.
-const VERSION = 'goals-v23';
+const VERSION = 'goals-v24';
 const FILES = [
   './', 'app.css', 'app.js', 'logic.js', 'store.js', 'firebase-config.js', 'manifest.webmanifest',
   'vendor/firebase.js',

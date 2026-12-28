@@ -85,6 +85,7 @@ button { cursor: pointer; touch-action: manipulation; }
 
 .alerts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; gap: .5rem; margin-block-end: 1.25rem; }
 .alert { border-radius: .875rem; padding: .625rem .875rem; }
+.alert.far { border: 1px solid var(--line); }
 .alert h2 { font-size: .95rem; }
 .alert-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 2.75rem; padding: .25rem 0; border: 0; background: none; text-align: start; }
 .alert-row small { display: block; color: inherit; opacity: .8; }

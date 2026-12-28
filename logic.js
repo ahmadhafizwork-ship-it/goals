@@ -120,6 +120,7 @@ export function alerts(projects, goals, today = todayKey()) {
   return {
     late: dated.filter((x) => x.days < 0),
     soon: dated.filter((x) => x.days >= 0 && x.days <= SOON_DAYS),
+    later: dated.filter((x) => x.days > SOON_DAYS),
     empty: projects.filter((p) => !used.has(p.id)),
   };
 }

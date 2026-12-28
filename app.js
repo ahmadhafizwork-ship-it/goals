@@ -492,25 +492,36 @@ document.fonts.addEventListener('loadingdone', measure);
 
 // التنبيهات زر صغير فوق اللوحة، وتفاصيلها تفتح عند الضغط.
 function alertsButton(projects) {
-  const { late, soon, empty } = alerts(projects, [...tree.nodes.values()]);
-  if (!late.length && !soon.length && !empty.length) return null;
+  const { late, soon, later, empty } = alerts(projects, [...tree.nodes.values()]);
+  if (!late.length && !soon.length && !later.length && !empty.length) return null;
   const badge = (cls, text, list) => list.length > 0 && h('span', { class: cls }, `${text}: ${list.length}`);
   return h('button', { class: 'alerts-button', 'data-key': 'alerts', onclick: () => openSheet('تنبيهات', renderAlerts(allProjects())) },
-    badge('late', 'متأخرة', late), badge('soon', 'موعدها قريب', soon), badge('none', 'بدون أهداف', empty));
+    badge('late', 'متأخرة', late), badge('soon', 'موعدها قريب', soon), badge('none', 'بدون أهداف', empty),
+    !late.length && !soon.length && !empty.length && badge('', 'مواعيد', later)); // حتى يبقى طريق للمواعيد البعيدة
 }
 
 function renderAlerts(projects) {
-  const { late, soon, empty } = alerts(projects, [...tree.nodes.values()]);
-  if (!late.length && !soon.length && !empty.length) return null;
+  const { late, soon, later, empty } = alerts(projects, [...tree.nodes.values()]);
+  if (!late.length && !soon.length && !later.length && !empty.length) return null;
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const goalRow = ({ goal, days }) => h('li', {},
     h('button', { class: 'alert-row', 'data-key': `alert-${goal.id}`, onclick: () => openGoal(goal) },
-      h('span', {}, h('bdi', {}, goal.title), h('small', {}, h('bdi', {}, names.get(goal.projectId)))),
+      h('span', {}, h('bdi', {}, goal.title), h('small', {}, h('bdi', {}, names.get(goal.projectId)), days > SOON_DAYS && `، ${dateText(goal.dueDate, { year: 'numeric' })}`)),
       h('b', {}, dueText(days))));
   const group = (cls, title, rows) => rows.length > 0 && h('div', { class: `alert ${cls}` }, h('h2', {}, title), h('ul', {}, rows));
+  // المواعيد الأبعد مخفية تحت القريبة، وتظهر بالضغط.
+  const far = group('far', 'مواعيد أبعد', later.map(goalRow));
+  const farName = (open) => (open ? 'إخفاء المواعيد الأبعد' : `إظهار المواعيد الأبعد: ${later.length}`);
+  if (far) far.hidden = true;
+  const more = far && h('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', 'data-key': 'far', onclick: () => {
+    far.hidden = !far.hidden;
+    more.setAttribute('aria-expanded', String(!far.hidden));
+    more.textContent = farName(!far.hidden);
+  } }, farName(false));
   return h('section', { class: 'alerts', 'aria-label': 'تنبيهات' },
     group('late', 'أهداف متأخرة', late.map(goalRow)),
     group('soon', 'موعدها قريب', soon.map(goalRow)),
+    more, far,
     group('none', 'بدون أهداف', empty.map((p) => h('li', {},
       h('button', { class: 'chip', 'aria-label': `إضافة هدف في ${p.name}`, 'data-key': `alert-${p.id}`, onclick: () => openGoal({ projectId: p.id }) },
         '＋ ', h('bdi', {}, p.name))))));

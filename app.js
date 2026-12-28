@@ -121,8 +121,6 @@ function render() {
   const branches = allBranches();
   const projects = allProjects();
   const [kind, label] = statusInfo();
-  const oldChart = root.querySelector('.chart');
-  const scroll = oldChart?.scrollLeft;
 
   root.replaceChildren(
     h('header', { class: 'top' },
@@ -133,117 +131,177 @@ function render() {
       h('span', { class: `status ${kind}`, role: 'status' }, label),
       h('button', { class: 'icon', title: isLight() ? 'الوضع الليلي' : 'الوضع النهاري', 'aria-label': isLight() ? 'التبديل إلى الوضع الليلي' : 'التبديل إلى الوضع النهاري',
         'data-key': 'theme', onclick: toggleTheme }, isLight() ? '🌙' : '☀️'),
-      h('button', { class: 'icon', 'aria-label': 'النسخة الاحتياطية والحساب', 'data-key': 'menu', onclick: openMenu }, '⋯')),
-    h('main', {},
-      renderAlerts(projects),
-      h('div', { class: 'chart' }, h('div', { class: 'sizer' }, h('div', { class: 'tree' },
-        h('h1', { class: 'node owner' }, OWNER),
-        h('ul', { class: 'row' }, branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id)))))))),
+      h('button', { class: 'icon', 'aria-label': 'النسخة الاحتياطية والحساب', 'data-key': 'menu', onclick: openMenu }, '⋯'),
+      alertsButton(projects)),
+    h('main', { class: 'canvas' }, h('div', { class: 'tree' },
+      h('h1', { class: 'node owner' }, OWNER),
+      h('ul', { class: 'row' }, branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id)))))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
       h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع'),
       h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '➕ فرع')),
   );
-  // نحافظ على مكان التمرير عند كل تحديث، ونبدأ من منتصف الشجرة تحت الاسم.
   measure();
-  const chart = root.querySelector('.chart');
-  if (oldChart) chart.scrollLeft = scroll;
-  else chart.scrollLeft = -(chart.scrollWidth - chart.clientWidth) / 2;
   if (focusKey) root.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
 }
 
-/* ---------- حجم الشجرة ---------- */
+/* ---------- اللوحة الحرة ---------- */
 
-// 'width': على عرض الشاشة. 'all': الشجرة كلها طولًا وعرضًا. رقم: حجم اختاره المستخدم.
+// الشاشة كلها نافذة على لوحة مفتوحة: at مكان الشجرة عليها بالبكسل، و scale حجمها.
+// view: 'width' على عرض الشاشة، 'all' الشجرة كلها، 'free' مكان اختاره المستخدم.
 let view = 'width';
 let scale = 1;
+let at = { x: 0, y: 0 };
 let size = { width: 0, height: 0 };
-const MAX_SCALE = 2.5;
+const MAX_SCALE = 3;
+const KEEP = 90; // أقل جزء من الشجرة يبقى ظاهرًا، حتى لا تضيع
 const part = (name) => root.querySelector(`.${name}`);
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-const fitWidth = () => Math.min(1, part('chart').clientWidth / size.width);
-function fitAll() {
-  const free = innerHeight - part('top').offsetHeight - part('bar').offsetHeight;
-  return Math.min(fitWidth(), free / (size.height + 16));
+// المساحة الظاهرة بين الشريطين.
+function free() {
+  const top = (part('alerts-button') || part('top')).getBoundingClientRect().bottom + 12;
+  return { top, height: part('bar').getBoundingClientRect().top - 12 - top, width: innerWidth };
 }
+const fitWidth = () => Math.min(1, (innerWidth - 16) / size.width);
+const fitAll = () => Math.min(fitWidth(), Math.max(0.05, free().height / size.height));
 
-// يقيس الشجرة بحجمها الطبيعي، ثم يعرضها بالحجم المطلوب.
 function measure() {
   const node = part('tree');
   if (!node) return;
-  node.style.width = 'max-content';
-  size.width = Math.max(node.offsetWidth, part('chart').clientWidth);
-  node.style.width = `${size.width}px`;
-  size.height = node.offsetHeight;
-  applyScale();
+  const old = size;
+  size = { width: node.offsetWidth, height: node.offsetHeight };
+  if (view === 'free') at.x += (old.width - size.width) * scale; // الشجرة تزيد من اليسار، فنثبّت يمينها
+  place();
 }
 
-function applyScale() {
-  const least = fitAll();
-  scale = view === 'width' ? fitWidth() : view === 'all' ? least : Math.min(MAX_SCALE, Math.max(least, view));
-  if (typeof view === 'number') view = scale;
-  part('tree').style.transform = `scale(${scale})`;
-  const sizer = part('sizer');
-  sizer.style.width = `${size.width * scale}px`;
-  sizer.style.height = `${size.height * scale}px`;
+function place() {
+  if (view !== 'free') {
+    scale = view === 'all' ? fitAll() : fitWidth();
+    at = { x: (innerWidth - size.width * scale) / 2, y: free().top };
+  }
+  const area = free();
+  at.x = clamp(at.x, KEEP - size.width * scale, innerWidth - KEEP);
+  at.y = clamp(at.y, area.top + KEEP - size.height * scale, area.top + area.height - KEEP / 2);
+  part('tree').style.transform = `translate(${at.x}px, ${at.y}px) scale(${scale})`;
+  // المربعات تتحرك وتكبر مع الشجرة، وتتباعد إذا صغرت حتى لا تزدحم.
+  let step = 20 * scale;
+  while (step < 12) step *= 5;
+  const canvas = part('canvas').style;
+  canvas.setProperty('--step', `${step}px`);
+  canvas.backgroundPosition = `${at.x}px ${at.y}px`;
 }
 
-// نقطة الشجرة الموجودة تحت الإصبع، لتبقى تحته بعد تغيير الحجم.
-function pointAt(x, y) {
-  const box = part('sizer').getBoundingClientRect();
-  return { x: (box.right - x) / scale, y: (y - box.top) / scale };
+// يغيّر الحجم مع تثبيت النقطة (x, y) من الشاشة.
+function zoomTo(value, x, y) {
+  const next = clamp(value, Math.min(0.2, fitAll() / 2), MAX_SCALE);
+  at = { x: x - (x - at.x) * next / scale, y: y - (y - at.y) * next / scale };
+  scale = next;
+  view = 'free';
+  place();
 }
 
-function zoomTo(value, point, x, y) {
-  view = value;
-  applyScale();
-  const box = part('sizer').getBoundingClientRect();
-  part('chart').scrollLeft += box.right - point.x * scale - x;
-  scrollBy(0, box.top + point.y * scale - y);
+function pan(dx, dy) {
+  at = { x: at.x + dx, y: at.y + dy };
+  view = 'free';
+  place();
 }
 
 function zoomStep(factor) {
-  const x = innerWidth / 2;
-  const y = innerHeight / 2;
-  zoomTo(scale * factor, pointAt(x, y), x, y);
+  const area = free();
+  zoomTo(scale * factor, area.width / 2, area.top + area.height / 2);
 }
 
 function showAll() {
   view = 'all';
-  applyScale();
-  scrollBy(0, part('chart').getBoundingClientRect().top - part('top').offsetHeight);
+  place();
 }
 
-let pinch = null;
-const middle = ([a, b]) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
-const spread = ([a, b]) => Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
-// الإصبعان يعملان من أي مكان في الصفحة. إذا كانا خارج الشجرة، نثبّت أقرب نقطة منها.
-root.addEventListener('touchstart', (event) => {
-  pinch = null;
-  if (event.touches.length !== 2 || !part('tree')) return;
-  const [x, y] = middle(event.touches);
-  const box = part('sizer').getBoundingClientRect();
-  const near = [Math.min(box.right, Math.max(box.left, x)), Math.min(box.bottom, Math.max(box.top, y))];
-  pinch = { spread: spread(event.touches), scale, point: pointAt(...near), dx: near[0] - x, dy: near[1] - y };
-}, { passive: true });
-root.addEventListener('touchmove', (event) => {
-  if (!pinch || event.touches.length !== 2) return;
-  if (event.cancelable) event.preventDefault();
-  const [x, y] = middle(event.touches);
-  zoomTo(pinch.scale * spread(event.touches) / pinch.spread, pinch.point, x + pinch.dx, y + pinch.dy);
-}, { passive: false });
-for (const name of ['touchend', 'touchcancel']) root.addEventListener(name, () => { pinch = null; });
+// إصبع أو فأرة تسحب اللوحة، وإصبعان يكبّران ويسحبان، من أي مكان في الشاشة.
+const pointers = new Map();
+let start = null;
+let moved = false;
+const grip = () => {
+  const all = [...pointers.values()];
+  const x = all.reduce((sum, p) => sum + p.x, 0) / all.length;
+  const y = all.reduce((sum, p) => sum + p.y, 0) / all.length;
+  return { x, y, spread: all.length > 1 ? Math.max(1, Math.hypot(all[0].x - all[1].x, all[0].y - all[1].y)) : 0 };
+};
+function hold() {
+  moved = true;
+  root.classList.add('moving');
+  for (const id of pointers.keys()) try { root.setPointerCapture(id); } catch { /* رُفع الإصبع */ }
+}
+root.addEventListener('pointerdown', (event) => {
+  if (!part('tree') || (event.pointerType === 'mouse' && event.button > 1) || pointers.size === 2) return;
+  if (!pointers.size) { moved = false; start = { x: event.clientX, y: event.clientY, canvas: !!event.target.closest('.canvas') }; }
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointers.size === 2) hold();
+});
+root.addEventListener('pointermove', (event) => {
+  if (!pointers.has(event.pointerId) || !part('tree')) return;
+  if (event.pointerType === 'mouse' && !event.buttons) return release(event);
+  const before = grip();
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  const now = grip();
+  if (!moved) {
+    if (!start.canvas || Math.hypot(now.x - start.x, now.y - start.y) < 7) return;
+    hold();
+  }
+  pan(now.x - before.x, now.y - before.y);
+  if (now.spread) zoomTo(scale * now.spread / before.spread, now.x, now.y);
+});
+function release(event) {
+  pointers.delete(event.pointerId);
+  if (!pointers.size) root.classList.remove('moving');
+}
+for (const name of ['pointerup', 'pointercancel']) addEventListener(name, release);
 
-// والشجرة صغيرة، اللمسة تكبّر مكانها بدل أن تضغط زرًا بالغلط.
+// عجلة الفأرة تحرّك اللوحة، ومع Ctrl تكبّر. والتكبير بلوحة اللمس يصل كأنه Ctrl.
+root.addEventListener('wheel', (event) => {
+  if (!part('tree')) return;
+  event.preventDefault();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+  const [dx, dy] = [event.deltaX * unit, event.deltaY * unit];
+  if (event.ctrlKey || event.metaKey) zoomTo(scale * Math.exp(-clamp(dy, -60, 60) * 0.006), event.clientX, event.clientY);
+  else if (event.shiftKey && !dx) pan(-dy, 0);
+  else pan(-dx, -dy);
+}, { passive: false });
+// سفاري في الآيفون يحاول تكبير الصفحة نفسها.
+root.addEventListener('gesturestart', (event) => event.preventDefault());
+
+// بعد السحب لا نضغط الزر الذي تحت الإصبع. والشجرة صغيرة، اللمسة تكبّر مكانها بدل أن تضغط زرًا بالغلط.
 root.addEventListener('click', (event) => {
-  if (scale >= 0.6 || !event.detail || !event.target.closest('.tree') || !matchMedia('(pointer: coarse)').matches) return;
+  if (!event.detail) return;
+  const tiny = scale < 0.6 && event.target.closest('.tree') && matchMedia('(pointer: coarse)').matches;
+  if (!moved && !tiny) return;
   event.preventDefault();
   event.stopPropagation();
-  zoomTo(1, pointAt(event.clientX, event.clientY), event.clientX, event.clientY);
+  if (!moved) zoomTo(1, event.clientX, event.clientY);
+  moved = false;
 }, true);
+
+// التنقل بلوحة المفاتيح يحرّك اللوحة إلى الزر المختار.
+root.addEventListener('focusin', (event) => {
+  if (!event.target.closest('.tree') || !event.target.matches(':focus-visible')) return;
+  const box = event.target.getBoundingClientRect();
+  const area = free();
+  const dx = box.left < 8 ? 8 - box.left : Math.min(0, innerWidth - 8 - box.right);
+  const dy = box.top < area.top ? area.top - box.top : Math.min(0, area.top + area.height - box.bottom);
+  if (dx || dy) pan(dx, dy);
+});
 
 addEventListener('resize', measure);
 document.fonts.addEventListener('loadingdone', measure);
+
+// التنبيهات زر صغير فوق اللوحة، وتفاصيلها تفتح عند الضغط.
+function alertsButton(projects) {
+  const { late, soon, empty } = alerts(projects, [...tree.nodes.values()]);
+  if (!late.length && !soon.length && !empty.length) return null;
+  const badge = (cls, text, list) => list.length > 0 && h('span', { class: cls }, `${text}: ${list.length}`);
+  return h('button', { class: 'alerts-button', 'data-key': 'alerts', onclick: () => openSheet('تنبيهات', renderAlerts(allProjects())) },
+    badge('late', 'متأخرة', late), badge('soon', 'موعدها قريب', soon), badge('none', 'بدون أهداف', empty));
+}
 
 function renderAlerts(projects) {
   const { late, soon, empty } = alerts(projects, [...tree.nodes.values()]);

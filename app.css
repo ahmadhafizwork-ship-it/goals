@@ -21,12 +21,15 @@
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-/* مربعات صغيرة مثل ورق المصممين، وخط أوضح قليلًا كل خمسة */
-body {
-  margin: 0; color: var(--ink); background-color: var(--bg);
+/* مربعات صغيرة مثل ورق المصممين، وخط أوضح قليلًا كل خمسة. وفي اللوحة تكبر مع الشجرة */
+body, .canvas {
+  --step: 20px; --wide: calc(var(--step) * 5);
   background-image: linear-gradient(var(--grid-strong) 1px, transparent 1px), linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px),
     linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+  background-size: var(--wide) var(--wide), var(--wide) var(--wide), var(--step) var(--step), var(--step) var(--step);
+}
+body {
+  margin: 0; color: var(--ink); background-color: var(--bg);
   font: 400 1rem/1.6 Plex, Tahoma, 'Noto Sans Arabic', sans-serif; overflow-wrap: anywhere; }
 h1, h2, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
@@ -37,11 +40,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 
-#app, #app * { touch-action: pan-x pan-y; }
-#app { min-height: 100vh; min-height: 100dvh; padding: env(safe-area-inset-top) 1rem calc(6.5rem + env(safe-area-inset-bottom)); }
+#app { padding: env(safe-area-inset-top) 1rem env(safe-area-inset-bottom); }
 .loading { padding-block: 40vh; text-align: center; color: var(--soft); }
 
-.top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .5rem; margin-inline: -1rem; padding: .375rem 1rem; background: var(--bg); }
+.top { position: fixed; inset-inline: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: .5rem; padding: calc(.375rem + env(safe-area-inset-top)) 1rem .375rem; background: var(--bg); border-block-end: 1px solid var(--line); }
+.alerts-button { position: absolute; top: 100%; inset-inline-start: 1rem; max-width: calc(100% - 2rem); min-height: 2.75rem; margin-block-start: .5rem; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; border: 0; background: none; font-size: .875rem; font-weight: 600; }
+.alerts-button span { padding: .25rem .75rem; border: 1px solid var(--line); border-radius: 99px; }
+.late { background: var(--late); }
+.soon { background: var(--soon); }
+.none { background: var(--none); }
 .status { min-width: 0; }
 .zoom { flex: none; display: flex; align-items: center; margin-inline-end: auto; border: 1px solid var(--line); border-radius: 99px; background: var(--card); }
 .zoom .all { min-width: 3rem; min-height: 2.75rem; padding-inline: .5rem 1rem; border: 0; background: none; font-weight: 600; }
@@ -59,9 +66,6 @@ button { cursor: pointer; touch-action: manipulation; }
 .alerts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; gap: .5rem; margin-block-end: 1.25rem; }
 .alert { border-radius: .875rem; padding: .625rem .875rem; }
 .alert h2 { font-size: .95rem; }
-.alert.late { background: var(--late); }
-.alert.soon { background: var(--soon); }
-.alert.none { background: var(--none); }
 .alert-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 2.75rem; padding: .25rem 0; border: 0; background: none; text-align: start; }
 .alert-row small { display: block; color: inherit; opacity: .8; }
 .alert.none ul { display: flex; flex-wrap: wrap; column-gap: 1rem; }
@@ -69,10 +73,11 @@ button { cursor: pointer; touch-action: manipulation; }
 .alert-row b { flex: none; font-size: .9rem; font-weight: 600; }
 
 /* الشجرة: الاسم، ثم الفروع، ثم المشاريع بجانب بعض، وتحت كل مشروع أهدافه */
-/* الشجرة تُرسم بحجمها الطبيعي وتُصغّر بـ transform، و sizer يحجز مكانها بعد التصغير */
-.chart { overflow-x: auto; overflow-y: hidden; margin-inline: -.5rem; padding-block: .25rem 1rem; }
-.sizer { margin-inline: auto; }
-.tree { --wire: 2px solid var(--soft); transform-origin: top right; display: flex; flex-direction: column; align-items: center; }
+/* اللوحة تملأ الشاشة ولا تمرير فيها: app.js يحرّك الشجرة ويكبّرها بـ transform */
+.canvas { background-color: var(--bg); position: fixed; inset: 0; overflow: hidden; overflow: clip; cursor: grab; }
+#app:has(.canvas), #app:has(.canvas) * { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#app.moving, #app.moving * { cursor: grabbing; }
+.tree { --wire: 2px solid var(--soft); position: absolute; top: 0; left: 0; width: max-content; transform-origin: 0 0; display: flex; flex-direction: column; align-items: center; }
 .node { position: relative; border-radius: .875rem; background: var(--card); border: 2px solid var(--line); text-align: center; }
 .owner { padding: .625rem 2.5rem; background: var(--fill); border-color: var(--main); color: var(--on-main); font-size: clamp(1.6rem, 3vw, 2.5rem); }
 .row { position: relative; align-self: stretch; display: flex; justify-content: center; padding-block-start: 1.75rem; }
@@ -115,7 +120,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .goal.done .check { background: var(--fill); border-color: var(--main); color: var(--on-main); }
 
 .empty { padding-block: 3rem; text-align: center; color: var(--soft); }
-.bar { position: fixed; inset-inline: 0; bottom: 0; display: flex; justify-content: center; gap: .625rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background: var(--bg); border-block-start: 1px solid var(--line); }
+.bar { position: fixed; z-index: 2; inset-inline: 0; bottom: 0; display: flex; justify-content: center; gap: .625rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background: var(--bg); border-block-start: 1px solid var(--line); }
 .bar .btn { flex: 1; max-width: 16rem; padding-inline: .5rem; white-space: nowrap; }
 
 dialog { border: 0; padding: 1.25rem; background: var(--card); color: var(--ink); width: min(100%, 34rem); max-width: none; }

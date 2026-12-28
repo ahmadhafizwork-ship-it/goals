@@ -30,6 +30,15 @@ export function dayAfter(n, now = new Date()) {
   return todayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
 }
 
+// أسابيع الشهر من الأحد إلى السبت، وفي كل خانة تاريخ يومها أو null خارج الشهر.
+export function monthWeeks(year, month) {
+  const cells = Array(new Date(year, month, 1).getDay()).fill(null);
+  const days = new Date(year, month + 1, 0).getDate();
+  for (let d = 1; d <= days; d += 1) cells.push(todayKey(new Date(year, month, d)));
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+}
+
 export function daysUntil(dueDate, today = todayKey()) {
   return Math.round((Date.parse(dueDate) - Date.parse(today)) / 86400000);
 }

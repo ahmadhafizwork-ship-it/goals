@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
-  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog,
+  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog, monthWeeks,
 } from './logic.js';
 
 const OWNER = 'أحمد حافظ';
@@ -181,6 +181,7 @@ function render() {
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
       h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع'),
       h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '➕ فرع')),
+    calendarButton(),
   );
   measure();
   if (asList) scrollTo(0, scrolled);
@@ -492,22 +493,26 @@ document.fonts.addEventListener('loadingdone', measure);
 
 // التنبيهات زر صغير فوق اللوحة، وتفاصيلها تفتح عند الضغط.
 function alertsButton(projects) {
-  const { late, soon, later, empty } = alerts(projects, [...tree.nodes.values()]);
-  if (!late.length && !soon.length && !later.length && !empty.length) return null;
+  const { late, soon, later } = alerts(projects, [...tree.nodes.values()]);
+  if (!late.length && !soon.length && !later.length) return null;
   const badge = (cls, text, list) => list.length > 0 && h('span', { class: cls }, `${text}: ${list.length}`);
   return h('button', { class: 'alerts-button', 'data-key': 'alerts', onclick: () => openSheet('تنبيهات', renderAlerts(allProjects())) },
-    badge('late', 'متأخرة', late), badge('soon', 'موعدها قريب', soon), badge('none', 'بدون أهداف', empty),
-    !late.length && !soon.length && !empty.length && badge('', 'مواعيد', later)); // حتى يبقى طريق للمواعيد البعيدة
+    badge('late', 'متأخرة', late), badge('soon', 'موعدها قريب', soon),
+    !late.length && !soon.length && badge('', 'مواعيد', later)); // حتى يبقى طريق للمواعيد البعيدة
+}
+
+// سطر هدف له موعد، في التنبيهات وفي التقويم. الضغط عليه يفتحه.
+function goalRow({ goal, days }) {
+  const project = state.projects.find((p) => p.id === goal.projectId);
+  return h('li', {},
+    h('button', { class: 'alert-row', 'data-key': `alert-${goal.id}`, onclick: () => openGoal(goal) },
+      h('span', {}, h('bdi', {}, goal.title), h('small', {}, h('bdi', {}, project.name), days > SOON_DAYS && `، ${dateText(goal.dueDate, { year: 'numeric' })}`)),
+      h('b', {}, dueText(days))));
 }
 
 function renderAlerts(projects) {
   const { late, soon, later, empty } = alerts(projects, [...tree.nodes.values()]);
   if (!late.length && !soon.length && !later.length && !empty.length) return null;
-  const names = new Map(projects.map((p) => [p.id, p.name]));
-  const goalRow = ({ goal, days }) => h('li', {},
-    h('button', { class: 'alert-row', 'data-key': `alert-${goal.id}`, onclick: () => openGoal(goal) },
-      h('span', {}, h('bdi', {}, goal.title), h('small', {}, h('bdi', {}, names.get(goal.projectId)), days > SOON_DAYS && `، ${dateText(goal.dueDate, { year: 'numeric' })}`)),
-      h('b', {}, dueText(days))));
   const group = (cls, title, rows) => rows.length > 0 && h('div', { class: `alert ${cls}` }, h('h2', {}, title), h('ul', {}, rows));
   // المواعيد الأبعد مخفية تحت القريبة، وتظهر بالضغط.
   const far = group('far', 'مواعيد أبعد', later.map(goalRow));
@@ -525,6 +530,64 @@ function renderAlerts(projects) {
     group('none', 'بدون أهداف', empty.map((p) => h('li', {},
       h('button', { class: 'chip', 'aria-label': `إضافة هدف في ${p.name}`, 'data-key': `alert-${p.id}`, onclick: () => openGoal({ projectId: p.id }) },
         '＋ ', h('bdi', {}, p.name))))));
+}
+
+/* ---------- التقويم ---------- */
+
+const WEEK = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+function calendarButton() {
+  const el = h('button', { class: 'corner', title: 'التقويم', 'aria-label': 'التقويم', 'data-key': 'calendar', onclick: openCalendar });
+  el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></svg>';
+  return el;
+}
+
+// جدول الشهر: على كل يوم فيه موعد نقاط بألوان مشاريعه، وتحته أهداف الشهر أو اليوم المختار.
+function openCalendar() {
+  const { late, soon, later } = alerts(state.projects, [...tree.nodes.values()]);
+  const byDay = new Map();
+  for (const item of [...late, ...soon, ...later]) byDay.set(item.goal.dueDate, [...(byDay.get(item.goal.dueDate) ?? []), item]);
+  const today = todayKey();
+  const now = new Date();
+  let [year, month] = [now.getFullYear(), now.getMonth()];
+  let chosen = null;
+  const title = h('h3', { 'aria-live': 'polite' });
+  const body = h('div');
+
+  const cell = (key) => {
+    if (!key) return h('td');
+    const items = byDay.get(key) ?? [];
+    const day = String(Number(key.slice(8)));
+    const cls = `day${key === today ? ' today' : ''}${items.length ? ' has' : ''}${items.length && key < today ? ' past' : ''}`;
+    if (!items.length) return h('td', {}, h('span', { class: cls }, day));
+    return h('td', {}, h('button', { type: 'button', class: cls, 'data-day': key, 'aria-pressed': String(key === chosen), 'aria-label': `${dateText(key)}، المواعيد: ${items.length}`,
+      onclick: () => { chosen = chosen === key ? null : key; draw(); body.querySelector(`[data-day="${key}"]`).focus({ preventScroll: true }); } }, day,
+      h('span', { class: 'dots' }, items.slice(0, 3).map(({ goal }) => h('i', { style: { '--c': state.projects.find((p) => p.id === goal.projectId).color } })))));
+  };
+  const draw = () => {
+    title.textContent = new Date(year, month, 1).toLocaleDateString('ar-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' });
+    const weeks = monthWeeks(year, month);
+    const items = chosen ? byDay.get(chosen) : weeks.flat().flatMap((key) => byDay.get(key) ?? []);
+    body.replaceChildren(
+      h('table', { class: 'month' },
+        h('thead', {}, h('tr', {}, WEEK.map((name) => h('th', { scope: 'col' }, name)))),
+        h('tbody', {}, weeks.map((week) => h('tr', {}, week.map(cell))))),
+      h('div', { class: 'alert far' },
+        h('h2', {}, chosen ? `مواعيد ${dateText(chosen, { weekday: 'long' })}` : 'مواعيد هذا الشهر'),
+        items.length ? h('ul', {}, items.map(goalRow)) : h('p', { class: 'note' }, 'لا توجد مواعيد في هذا الشهر.')));
+  };
+  const go = (step) => {
+    const to = step ? new Date(year, month + step, 1) : new Date();
+    [year, month, chosen] = [to.getFullYear(), to.getMonth(), null];
+    draw();
+  };
+  draw();
+  openSheet('التقويم',
+    h('div', { class: 'month-head' },
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'الشهر السابق', 'data-key': 'month-back', onclick: () => go(-1) }, '→'), title,
+      h('button', { type: 'button', class: 'icon', 'aria-label': 'الشهر التالي', 'data-key': 'month-next', onclick: () => go(1) }, '←'),
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'month-now', onclick: () => go(0) }, 'اليوم')),
+    body);
 }
 
 function toggleBranch(key) {

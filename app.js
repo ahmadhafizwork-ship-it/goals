@@ -170,27 +170,25 @@ function render() {
 
   root.replaceChildren(
     h('header', { class: 'top' },
-      asList && h('h1', {}, OWNER),
-      asList ? layouts : h('div', { class: 'zoom', role: 'group', 'aria-label': 'حجم الشجرة' },
-        h('button', { class: 'icon', 'aria-label': 'تكبير الشجرة', 'data-key': 'zoom-in', onclick: () => zoomStep(1.3) }, '＋'),
-        h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
-        h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
-      !asList && status,
+      layouts,
+      status,
       h('button', { class: 'switch', role: 'switch', title: 'الوضع الليلي', 'aria-label': 'الوضع الليلي', 'aria-checked': String(!isLight()), 'data-key': 'theme', onclick: toggleTheme },
         h('span', { class: 'track' }, h('span', { class: 'knob' }, h('span', { class: 'sun' }, '☀️'), h('span', { class: 'moon' }, '🌙')))),
       h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
       h('div', { class: 'under' },
-        !asList && layouts,
+        !asList && h('div', { class: 'zoom', role: 'group', 'aria-label': 'حجم الشجرة' },
+          h('button', { class: 'icon', 'aria-label': 'تكبير الشجرة', 'data-key': 'zoom-in', onclick: () => zoomStep(1.3) }, '＋'),
+          h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
+          h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
         alertsButton(projects),
-        !asList && placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'),
-        asList && status)),
+        !asList && placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'))),
     asList
-      ? h('main', { class: 'list' }, h('ul', {}, rows))
+      ? h('main', { class: 'list' }, h('h1', {}, OWNER), h('ul', {}, rows))
       : h('main', { class: 'canvas' }, h('div', { class: 'tree' }, h('h1', { class: 'node owner' }, OWNER), h('ul', { class: 'row' }, rows))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
-      projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
-      h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع'),
-      h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '➕ فرع')),
+      projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '＋ هدف'),
+      h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ مشروع'),
+      h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '＋ فرع')),
     calendarButton(),
   );
   measure();
@@ -269,7 +267,7 @@ const fitAll = () => Math.min(fitWidth(), Math.max(0.05, free().height / (box.bo
 
 function measure() {
   const node = part('tree');
-  if (part('list')) part('list').style.paddingBlockStart = `${free().top}px`; // تحت الشريط الثابت
+  if (part('list')) part('list').style.paddingBlockStart = `${part('top').getBoundingClientRect().bottom + 8}px`; // تحت الشريط الثابت
   if (!node) return;
   const old = size;
   size = { width: node.offsetWidth, height: node.offsetHeight };

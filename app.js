@@ -40,6 +40,12 @@ function eye(open) {
   return el;
 }
 
+function pen() {
+  const el = h('span', { class: 'pen', 'aria-hidden': 'true' });
+  el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19 4 20ZM14.5 6l3.5 3.5"/></svg>';
+  return el;
+}
+
 function bin() {
   const el = h('span', { class: 'bin', 'aria-hidden': 'true' });
   el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
@@ -159,24 +165,27 @@ function render() {
   const layout = (list, name) => h('button', { 'aria-pressed': String(asList === list), 'data-key': list ? 'as-list' : 'as-tree', onclick: () => setLayout(list) }, name);
   const layouts = h('div', { class: 'layout', role: 'group', 'aria-label': 'شكل العرض' }, layout(false, 'شجرة'), layout(true, 'قائمة'));
   const scrolled = scrollY;
+  const status = h('span', { class: `status ${kind}`, role: 'status' }, label);
   const was = snapshot();
 
   root.replaceChildren(
     h('header', { class: 'top' },
+      asList && h('h1', {}, OWNER),
       asList ? layouts : h('div', { class: 'zoom', role: 'group', 'aria-label': 'حجم الشجرة' },
         h('button', { class: 'icon', 'aria-label': 'تكبير الشجرة', 'data-key': 'zoom-in', onclick: () => zoomStep(1.3) }, '＋'),
         h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
         h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
-      h('span', { class: `status ${kind}`, role: 'status' }, label),
+      !asList && status,
       h('button', { class: 'switch', role: 'switch', title: 'الوضع الليلي', 'aria-label': 'الوضع الليلي', 'aria-checked': String(!isLight()), 'data-key': 'theme', onclick: toggleTheme },
         h('span', { class: 'track' }, h('span', { class: 'knob' }, h('span', { class: 'sun' }, '☀️'), h('span', { class: 'moon' }, '🌙')))),
       h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
       h('div', { class: 'under' },
         !asList && layouts,
         alertsButton(projects),
-        !asList && placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'))),
+        !asList && placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'),
+        asList && status)),
     asList
-      ? h('main', { class: 'list' }, h('h1', {}, OWNER), h('ul', {}, rows))
+      ? h('main', { class: 'list' }, h('ul', {}, rows))
       : h('main', { class: 'canvas' }, h('div', { class: 'tree' }, h('h1', { class: 'node owner' }, OWNER), h('ul', { class: 'row' }, rows))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
@@ -693,7 +702,7 @@ function renderBranch(branch, projects) {
         h('span', { class: 'name' }, h('bdi', {}, branch.name)),
         (projects.length > 0 || !open) && h('span', { class: 'percent' }, eye(open), open ? '' : `مخفي، بداخله ${projects.length}`)),
       h('button', { class: 'icon', 'aria-label': `إضافة ${kindOf(branch.id)} في ${branch.name}`, 'data-key': `ba-${branch.id}`, onclick: () => openProject(null, branch.id) }, '＋'),
-      h('button', { class: 'icon', 'aria-label': `تعديل فرع ${branch.name}`, 'data-key': `be-${branch.id}`, onclick: () => openBranch(branch) }, '✎')),
+      h('button', { class: 'icon', 'aria-label': `تعديل فرع ${branch.name}`, 'data-key': `be-${branch.id}`, onclick: () => openBranch(branch) }, pen())),
     open && (projects.length
       ? h('ul', { class: 'row projects' }, projects.map(renderProject))
       : h('p', { class: 'empty' }, `اضغط ＋ لإضافة أول ${kindOf(branch.id)}.`))));
@@ -708,7 +717,7 @@ function renderProject(project) {
       h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': `p-${project.id}`, onclick: () => toggleBranch(project.id) },
         h('span', { class: 'name' }, h('bdi', {}, project.name)),
         h('span', { class: 'percent' }, (percent !== null || !open) && eye(open), percent === null ? 'لا توجد أهداف' : `${percent}%، ${done} من ${total}`)),
-      h('button', { class: 'icon', 'aria-label': `تعديل ${project.name}`, 'data-key': `pe-${project.id}`, onclick: () => openProject(project) }, '✎'),
+      h('button', { class: 'icon', 'aria-label': `تعديل ${project.name}`, 'data-key': `pe-${project.id}`, onclick: () => openProject(project) }, pen()),
       percent !== null && h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: { width: `${percent}%` } }))),
     open && h('ul', { class: 'goals' },
       goals.map((goal) => renderGoal(goal, project)),
@@ -744,7 +753,7 @@ function renderGoal(goal, project) {
         !goal.done && days !== null && days >= 0 && h('a', { class: 'icon', target: '_blank', rel: 'noopener noreferrer', title: 'ذكّرني في تقويم جوجل',
           'aria-label': `تذكير في تقويم جوجل: ${goal.title}`, 'data-key': `gc-${goal.id}`, href: calendarUrl(goal, project.name) }, '🔔'),
         goal.done && h('button', { class: 'icon', title: 'رمي في الزبالة', 'aria-label': `رمي الهدف المنجز في الزبالة: ${goal.title}`, 'data-key': `gt-${goal.id}`, onclick: () => trash(goal) }, bin()),
-        h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎'),
+        h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, pen()),
         h('button', { class: 'icon', title: 'هدف فرعي', 'aria-label': `إضافة هدف فرعي تحت ${goal.title}`, 'data-key': `ga-${goal.id}`,
           onclick: () => openGoal({ projectId: goal.projectId, parentId: goal.id }) }, '＋'))),
     parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project)))));

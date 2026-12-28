@@ -117,24 +117,116 @@ function render() {
 
   root.replaceChildren(
     h('header', { class: 'top' },
+      h('div', { class: 'zoom', role: 'group', 'aria-label': 'حجم الشجرة' },
+        h('button', { class: 'icon', 'aria-label': 'تكبير الشجرة', 'data-key': 'zoom-in', onclick: () => zoomStep(1.3) }, '＋'),
+        h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
+        h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
       h('span', { class: `status ${kind}`, role: 'status' }, label),
       h('button', { class: 'icon', 'aria-label': 'النسخة الاحتياطية والحساب', 'data-key': 'menu', onclick: openMenu }, '⋯')),
     h('main', {},
       renderAlerts(projects),
-      h('div', { class: 'chart' }, h('div', { class: 'tree' },
+      h('div', { class: 'chart' }, h('div', { class: 'sizer' }, h('div', { class: 'tree' },
         h('h1', { class: 'node owner' }, OWNER),
-        h('ul', { class: 'row' }, branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id))))))),
+        h('ul', { class: 'row' }, branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id)))))))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
       h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع'),
       h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '➕ فرع')),
   );
   // نحافظ على مكان التمرير عند كل تحديث، ونبدأ من منتصف الشجرة تحت الاسم.
+  measure();
   const chart = root.querySelector('.chart');
   if (oldChart) chart.scrollLeft = scroll;
   else chart.scrollLeft = -(chart.scrollWidth - chart.clientWidth) / 2;
   if (focusKey) root.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
 }
+
+/* ---------- حجم الشجرة ---------- */
+
+// 'width': على عرض الشاشة. 'all': الشجرة كلها طولًا وعرضًا. رقم: حجم اختاره المستخدم.
+let view = 'width';
+let scale = 1;
+let size = { width: 0, height: 0 };
+const MAX_SCALE = 1.5;
+const part = (name) => root.querySelector(`.${name}`);
+
+const fitWidth = () => Math.min(1, part('chart').clientWidth / size.width);
+function fitAll() {
+  const free = innerHeight - part('top').offsetHeight - part('bar').offsetHeight;
+  return Math.min(fitWidth(), free / (size.height + 16));
+}
+
+// يقيس الشجرة بحجمها الطبيعي، ثم يعرضها بالحجم المطلوب.
+function measure() {
+  const node = part('tree');
+  if (!node) return;
+  node.style.width = 'max-content';
+  size.width = Math.max(node.offsetWidth, part('chart').clientWidth);
+  node.style.width = `${size.width}px`;
+  size.height = node.offsetHeight;
+  applyScale();
+}
+
+function applyScale() {
+  const least = fitAll();
+  scale = view === 'width' ? fitWidth() : view === 'all' ? least : Math.min(MAX_SCALE, Math.max(least, view));
+  if (typeof view === 'number') view = scale;
+  part('tree').style.transform = `scale(${scale})`;
+  const sizer = part('sizer');
+  sizer.style.width = `${size.width * scale}px`;
+  sizer.style.height = `${size.height * scale}px`;
+}
+
+// نقطة الشجرة الموجودة تحت الإصبع، لتبقى تحته بعد تغيير الحجم.
+function pointAt(x, y) {
+  const box = part('sizer').getBoundingClientRect();
+  return { x: (box.right - x) / scale, y: (y - box.top) / scale };
+}
+
+function zoomTo(value, point, x, y) {
+  view = value;
+  applyScale();
+  const box = part('sizer').getBoundingClientRect();
+  part('chart').scrollLeft += box.right - point.x * scale - x;
+  scrollBy(0, box.top + point.y * scale - y);
+}
+
+function zoomStep(factor) {
+  const x = innerWidth / 2;
+  const y = innerHeight / 2;
+  zoomTo(scale * factor, pointAt(x, y), x, y);
+}
+
+function showAll() {
+  view = 'all';
+  applyScale();
+  scrollBy(0, part('chart').getBoundingClientRect().top - part('top').offsetHeight);
+}
+
+let pinch = null;
+const middle = ([a, b]) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
+const spread = ([a, b]) => Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+root.addEventListener('touchstart', (event) => {
+  const inside = event.touches.length === 2 && [...event.touches].every((t) => t.target.closest?.('.chart'));
+  pinch = inside ? { spread: spread(event.touches), scale, point: pointAt(...middle(event.touches)) } : null;
+}, { passive: true });
+root.addEventListener('touchmove', (event) => {
+  if (!pinch || event.touches.length !== 2) return;
+  if (event.cancelable) event.preventDefault();
+  zoomTo(pinch.scale * spread(event.touches) / pinch.spread, pinch.point, ...middle(event.touches));
+}, { passive: false });
+for (const name of ['touchend', 'touchcancel']) root.addEventListener(name, () => { pinch = null; });
+
+// والشجرة صغيرة، اللمسة تكبّر مكانها بدل أن تضغط زرًا بالغلط.
+root.addEventListener('click', (event) => {
+  if (scale >= 0.6 || !event.detail || !event.target.closest('.tree') || !matchMedia('(pointer: coarse)').matches) return;
+  event.preventDefault();
+  event.stopPropagation();
+  zoomTo(1, pointAt(event.clientX, event.clientY), event.clientX, event.clientY);
+}, true);
+
+addEventListener('resize', measure);
+document.fonts.addEventListener('loadingdone', measure);
 
 function renderAlerts(projects) {
   const { late, soon, empty } = alerts(projects, [...tree.nodes.values()]);
@@ -149,8 +241,8 @@ function renderAlerts(projects) {
     group('late', 'أهداف متأخرة', late.map(goalRow)),
     group('soon', 'موعدها قريب', soon.map(goalRow)),
     group('none', 'بدون أهداف', empty.map((p) => h('li', {},
-      h('button', { class: 'alert-row', 'data-key': `alert-${p.id}`, onclick: () => openGoal({ projectId: p.id }) },
-        h('bdi', {}, p.name), h('b', {}, 'أضف هدفًا'))))));
+      h('button', { class: 'chip', 'aria-label': `إضافة هدف في ${p.name}`, 'data-key': `alert-${p.id}`, onclick: () => openGoal({ projectId: p.id }) },
+        '＋ ', h('bdi', {}, p.name))))));
 }
 
 function toggleBranch(key) {

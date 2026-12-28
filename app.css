@@ -32,7 +32,9 @@ button { cursor: pointer; touch-action: manipulation; }
 #app { padding: env(safe-area-inset-top) 1rem calc(6.5rem + env(safe-area-inset-bottom)); }
 .loading { padding-block: 40vh; text-align: center; color: var(--soft); }
 
-.top { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-block: 1rem .75rem; }
+.top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: .5rem; margin-inline: -1rem; padding: .375rem 1rem; background: var(--bg); }
+.zoom { display: flex; align-items: center; margin-inline-end: auto; border: 1px solid var(--line); border-radius: 99px; background: var(--card); }
+.zoom .all { min-width: 3rem; min-height: 2.75rem; padding-inline: .5rem 1rem; border: 0; background: none; font-weight: 600; }
 .status { font-size: .875rem; font-weight: 600; color: var(--soft); }
 .status.ok { color: var(--main); }
 .status.wait { background: var(--soon); color: var(--ink); border-radius: 99px; padding: .15rem .75rem; }
@@ -52,11 +54,16 @@ button { cursor: pointer; touch-action: manipulation; }
 .alert.none { background: var(--none); }
 .alert-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 2.75rem; padding: .25rem 0; border: 0; background: none; text-align: start; }
 .alert-row small { display: block; color: inherit; opacity: .8; }
+.alert.none ul { display: flex; flex-wrap: wrap; column-gap: 1rem; }
+.chip { min-height: 2.75rem; padding: 0; border: 0; background: none; font-size: .95rem; }
 .alert-row b { flex: none; font-size: .9rem; font-weight: 600; }
 
 /* الشجرة: الاسم، ثم الفروع، ثم المشاريع بجانب بعض، وتحت كل مشروع أهدافه */
-.chart { overflow-x: auto; margin-inline: -1rem; padding: .25rem 1rem 1rem; }
-.tree { --wire: 2px solid var(--soft); width: max-content; min-width: 100%; display: flex; flex-direction: column; align-items: center; }
+/* الشجرة تُرسم بحجمها الطبيعي وتُصغّر بـ transform، و sizer يحجز مكانها بعد التصغير */
+.chart { overflow-x: auto; overflow-y: hidden; margin-inline: -.5rem; padding-block: .25rem 1rem; }
+.chart, .chart * { touch-action: pan-x pan-y; }
+.sizer { margin-inline: auto; }
+.tree { --wire: 2px solid var(--soft); transform-origin: top right; display: flex; flex-direction: column; align-items: center; }
 .node { position: relative; border-radius: .875rem; background: var(--card); border: 2px solid var(--line); text-align: center; }
 .owner { padding: .625rem 2.5rem; background: var(--main); border-color: var(--main); color: var(--on-main); font-size: clamp(1.6rem, 3vw, 2.5rem); }
 .row { position: relative; align-self: stretch; display: flex; justify-content: center; padding-block-start: 1.75rem; }

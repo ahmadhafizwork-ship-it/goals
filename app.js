@@ -40,6 +40,12 @@ function eye(open) {
   return el;
 }
 
+function bin() {
+  const el = h('span', { class: 'bin', 'aria-hidden': 'true' });
+  el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+  return el;
+}
+
 const dateText = (key, more) => new Date(`${key}T00:00`).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', ...more });
 
 let toastTimer;
@@ -575,10 +581,23 @@ function renderGoal(goal, project) {
           eye(open), `${goal.leaves.done} من ${goal.leaves.total}`),
         !goal.done && days !== null && days >= 0 && h('a', { class: 'icon', target: '_blank', rel: 'noopener noreferrer', title: 'ذكّرني في تقويم جوجل',
           'aria-label': `تذكير في تقويم جوجل: ${goal.title}`, 'data-key': `gc-${goal.id}`, href: calendarUrl(goal, project.name) }, '🔔'),
+        goal.done && h('button', { class: 'icon', title: 'رمي في الزبالة', 'aria-label': `رمي الهدف المنجز في الزبالة: ${goal.title}`, 'data-key': `gt-${goal.id}`, onclick: () => trash(goal) }, bin()),
         h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎'),
         h('button', { class: 'icon', title: 'هدف فرعي', 'aria-label': `إضافة هدف فرعي تحت ${goal.title}`, 'data-key': `ga-${goal.id}`,
           onclick: () => openGoal({ projectId: goal.projectId, parentId: goal.id }) }, '＋'))),
     parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project)))));
+}
+
+// يرمي الهدف المنجز وما تحته بضغطة واحدة، ومعه تراجع.
+function trash(goal) {
+  const node = tree.nodes.get(goal.id);
+  const parent = tree.nodes.get(goal.parentId);
+  const last = parent?.children.length === 1 && parent.children[0] === node;
+  const ids = [goal.id, ...descendants(node).map((g) => g.id)];
+  const touched = new Set(last ? [...ids, parent.id] : ids);
+  const before = state.goals.filter((g) => touched.has(g.id)).map((g) => ({ ...g }));
+  store.trashGoals(ids, last ? parent.id : null);
+  toast(ids.length > 1 ? `رُمي الهدف وما تحته، وعددها ${ids.length}.` : 'رُمي الهدف في الزبالة.', 'تراجع', () => store.putBackGoals(before));
 }
 
 /* ---------- العدّاد التنازلي ---------- */

@@ -149,6 +149,17 @@ export function toggleGoal(goal) {
 
 export const deleteGoals = (ids) => commit(ids.map((id) => ({ type: 'delete', in: 'goals', id })));
 
+// يرمي أهدافًا منجزة. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.
+export function trashGoals(ids, finished) {
+  const now = Date.now();
+  commit([
+    ...ids.map((id) => ({ type: 'delete', in: 'goals', id })),
+    ...(finished ? [{ type: 'update', in: 'goals', id: finished, data: { done: true, doneAt: now, updatedAt: now } }] : []),
+  ]);
+}
+
+export const putBackGoals = (goals) => commit(goals.map((g) => ({ type: 'set', in: 'goals', id: g.id, data: strip(g) })));
+
 export function deleteProject(id, goals) {
   commit([
     ...goals.filter((g) => g.projectId === id).map((g) => ({ type: 'delete', in: 'goals', id: g.id })),

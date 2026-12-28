@@ -614,8 +614,9 @@ function tick() {
 function openSheet(title, ...content) {
   sheet.replaceChildren(
     h('div', { class: 'sheet-head' }, h('h2', {}, title),
-      h('button', { type: 'button', class: 'icon', 'aria-label': 'إغلاق', onclick: () => sheet.close() }, '✕')),
+      h('button', { type: 'button', class: 'btn small', onclick: () => sheet.close() }, '✕ إغلاق')),
     ...content);
+  sheet.setAttribute('closedby', hasForm() ? 'none' : 'closerequest');
   if (!sheet.open) sheet.showModal();
 }
 
@@ -828,7 +829,11 @@ function exportBackup() {
 
 /* ---------- التشغيل ---------- */
 
-sheet.addEventListener('click', (event) => { if (event.target === sheet) sheet.close(); });
+// نافذة الإضافة أو التعديل لا يقفلها إلا زر الإغلاق أو الحفظ، حتى لا يضيع المكتوب. وغيرها يقفل بالضغط خارجه.
+const hasForm = () => Boolean(sheet.querySelector('form'));
+sheet.addEventListener('click', (event) => { if (event.target === sheet && !hasForm()) sheet.close(); });
+sheet.addEventListener('cancel', (event) => { if (event.target === sheet && hasForm()) event.preventDefault(); });
+sheet.addEventListener('keydown', (event) => { if (event.key === 'Escape' && hasForm()) event.preventDefault(); });
 addEventListener('online', render);
 addEventListener('offline', render);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });

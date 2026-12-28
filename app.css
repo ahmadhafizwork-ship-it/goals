@@ -193,12 +193,15 @@ button { cursor: pointer; touch-action: manipulation; }
 .bar .btn { flex: 1; max-width: 16rem; padding-inline: .5rem; white-space: nowrap; }
 
 dialog { border: 0; padding: 1.25rem; background: var(--card); color: var(--ink); width: min(100%, 34rem); max-width: none; }
+dialog:focus-visible { outline: none; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 #sheet { margin: auto auto 0; max-height: 92dvh; overflow-y: auto; border-radius: 1.25rem 1.25rem 0 0; padding-block: .75rem calc(1.25rem + env(safe-area-inset-bottom)); }
 #confirm { width: min(calc(100% - 2rem), 26rem); border-radius: 1.25rem; }
 #confirm p { margin-block-start: .5rem; color: var(--soft); }
 @media (min-width: 44rem) { #sheet { margin: auto; border-radius: 1.25rem; } }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-block-end: .5rem; }
+/* يبقى ظاهرًا فوق مع التمرير، حتى يكون زر الإغلاق قريبًا دائمًا */
+.sheet-head { position: sticky; z-index: 1; top: -.75rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: -.75rem -1.25rem .5rem; padding: .75rem 1.25rem .5rem; background: var(--card); }
+.sheet-head .btn { flex: none; }
 form, .menu { display: grid; gap: 1.125rem; }
 .field, legend { font-weight: 600; }
 .field input, .field textarea, .field select, .section-edit input { display: block; width: 100%; min-height: 3rem; margin-block-start: .375rem; padding: .625rem .75rem; border: 1px solid var(--soft); border-radius: .75rem; background: var(--bg); font-weight: 400; }

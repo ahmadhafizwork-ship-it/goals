@@ -147,7 +147,7 @@ function render() {
 let view = 'width';
 let scale = 1;
 let size = { width: 0, height: 0 };
-const MAX_SCALE = 1.5;
+const MAX_SCALE = 2.5;
 const part = (name) => root.querySelector(`.${name}`);
 
 const fitWidth = () => Math.min(1, part('chart').clientWidth / size.width);
@@ -206,14 +206,20 @@ function showAll() {
 let pinch = null;
 const middle = ([a, b]) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
 const spread = ([a, b]) => Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+// الإصبعان يعملان من أي مكان في الصفحة. إذا كانا خارج الشجرة، نثبّت أقرب نقطة منها.
 root.addEventListener('touchstart', (event) => {
-  const inside = event.touches.length === 2 && [...event.touches].every((t) => t.target.closest?.('.chart'));
-  pinch = inside ? { spread: spread(event.touches), scale, point: pointAt(...middle(event.touches)) } : null;
+  pinch = null;
+  if (event.touches.length !== 2 || !part('tree')) return;
+  const [x, y] = middle(event.touches);
+  const box = part('sizer').getBoundingClientRect();
+  const near = [Math.min(box.right, Math.max(box.left, x)), Math.min(box.bottom, Math.max(box.top, y))];
+  pinch = { spread: spread(event.touches), scale, point: pointAt(...near), dx: near[0] - x, dy: near[1] - y };
 }, { passive: true });
 root.addEventListener('touchmove', (event) => {
   if (!pinch || event.touches.length !== 2) return;
   if (event.cancelable) event.preventDefault();
-  zoomTo(pinch.scale * spread(event.touches) / pinch.spread, pinch.point, ...middle(event.touches));
+  const [x, y] = middle(event.touches);
+  zoomTo(pinch.scale * spread(event.touches) / pinch.spread, pinch.point, x + pinch.dx, y + pinch.dy);
 }, { passive: false });
 for (const name of ['touchend', 'touchcancel']) root.addEventListener(name, () => { pinch = null; });
 

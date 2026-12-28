@@ -152,7 +152,9 @@ button { cursor: pointer; touch-action: manipulation; }
 .goal.parent .check { border-style: dashed; }
 .check { flex: none; width: 1.625rem; height: 1.625rem; border: 2px solid var(--soft); border-radius: .5rem; display: grid; place-items: center; font-weight: 700; line-height: 1; }
 .goal-text { min-width: 0; display: grid; gap: .125rem; }
-.meta { display: flex; flex-wrap: wrap; gap: 0 .875rem; font-size: .85rem; color: var(--soft); }
+.goal-name { font-size: 1.05rem; font-weight: 600; }
+.dot { margin-inline-end: .375rem; font-size: .8em; line-height: 1; }
+.meta { font-size: .875rem; color: var(--soft); }
 .overdue { color: var(--danger); font-weight: 600; }
 .goal.done .title { text-decoration: line-through; color: var(--soft); }
 .goal.done .check { background: var(--fill); border-color: var(--main); color: var(--on-main); }

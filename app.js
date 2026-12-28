@@ -510,10 +510,9 @@ function renderProject(project) {
         onclick: () => openGoal({ projectId: project.id }) }, '＋ هدف')))));
 }
 
-function renderGoal(goal, project, nested = false) {
+// المربع مختصر: الاسم والأولوية والموعد. التأثير والتصنيف داخل ✎.
+function renderGoal(goal, project) {
   const priority = PRIORITIES.find((p) => p.id === goal.priority);
-  const impact = IMPACTS.find((i) => i.id === goal.impact);
-  const section = !nested && project.sections.length > 1 && project.sections.find((s) => s.id === goal.section);
   const days = goal.dueDate ? daysUntil(goal.dueDate) : null;
   const date = goal.dueDate && new Date(`${goal.dueDate}T00:00`).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' });
   const parent = goal.children.length > 0;
@@ -527,12 +526,10 @@ function renderGoal(goal, project, nested = false) {
       h('button', { class: 'goal-main', 'data-key': `g-${goal.id}`, ...action },
         h('span', { class: 'check', 'aria-hidden': 'true' }, goal.done ? '✓' : ''),
         h('span', { class: 'goal-text' },
-          h('bdi', { class: 'title' }, goal.title),
-          h('span', { class: 'meta' },
-            h('span', {}, `${priority.icon} ${priority.name}`),
-            h('span', {}, `تأثير ${impact.name}`),
-            section && h('span', {}, h('bdi', {}, section.name)),
-            goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'overdue' : '' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`)))),
+          h('span', { class: 'goal-name' },
+            h('span', { class: 'dot', role: 'img', title: priority.name, 'aria-label': priority.name }, priority.icon),
+            h('bdi', { class: 'title' }, goal.title)),
+          goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'meta overdue' : 'meta' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`))),
       !goal.done && days >= 0 && days !== null && timer(goal.dueDate, days),
       h('div', { class: 'goal-tools' },
         parent && h('span', { class: 'count' }, h('span', { class: open ? 'chev open' : 'chev', 'aria-hidden': 'true' }), `${goal.leaves.done} من ${goal.leaves.total}`),
@@ -541,7 +538,7 @@ function renderGoal(goal, project, nested = false) {
         h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎'),
         h('button', { class: 'icon', title: 'هدف فرعي', 'aria-label': `إضافة هدف فرعي تحت ${goal.title}`, 'data-key': `ga-${goal.id}`,
           onclick: () => openGoal({ projectId: goal.projectId, parentId: goal.id }) }, '＋'))),
-    parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project, true)))));
+    parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project)))));
 }
 
 /* ---------- العدّاد التنازلي ---------- */

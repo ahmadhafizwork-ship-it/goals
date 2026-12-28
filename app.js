@@ -296,15 +296,19 @@ function findBox() {
 let lift = null; // المربع الذي في يد المستخدم
 let redraw = false;
 let pressTimer;
+const HOLD = 260; // مدة الضغطة التي ترفع المربع، بالملّي ثانية
+const WOBBLE = 14; // اهتزاز الإصبع المسموح أثناءها، بالبكسل
 
 function pickUp() {
-  const { li } = start;
-  if (!li?.isConnected || !recordOf(li)) return false;
+  // قد تكون الشجرة أُعيد رسمها أثناء الضغطة، فنأخذ العنصر الحالي.
+  const li = start.id && root.querySelector(`.movable[data-id="${CSS.escape(start.id)}"]`);
+  if (!li || !recordOf(li)) return false;
   hold();
   const home = homeOf(li);
   const { pos } = recordOf(li);
   const from = pos ? { x: pos.x - home.x, y: pos.y - home.y } : { x: 0, y: 0 };
-  lift = { li, home, from, now: from, x: start.x, y: start.y };
+  const { x, y } = start.mouse ? start : grip();
+  lift = { li, home, from, now: from, x, y };
   li.classList.add('lift');
   view = 'free';
   return true;
@@ -359,10 +363,10 @@ root.addEventListener('pointerdown', (event) => {
     moved = false;
     const mouse = event.pointerType === 'mouse';
     const li = event.button === 0 && event.target.closest('.goal, .project-node')?.closest('.movable');
-    start = { x: event.clientX, y: event.clientY, canvas: !!event.target.closest('.canvas'), li, mouse };
+    start = { x: event.clientX, y: event.clientY, canvas: !!event.target.closest('.canvas'), id: li && li.dataset.id, mouse };
     // بالإصبع: ضغطة مطوّلة ترفع المربع، والسحب العادي يحرّك اللوحة.
     clearTimeout(pressTimer);
-    if (li && !mouse) pressTimer = setTimeout(() => { if (pointers.size === 1 && !moved && pickUp()) navigator.vibrate?.(15); }, 380);
+    if (li && !mouse) pressTimer = setTimeout(() => { if (pointers.size === 1 && !moved && pickUp()) navigator.vibrate?.(15); }, HOLD);
   }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (pointers.size === 2) hold();
@@ -375,8 +379,8 @@ root.addEventListener('pointermove', (event) => {
   const now = grip();
   if (lift) return drag(now.x, now.y);
   if (!moved) {
-    if (!start.canvas || Math.hypot(now.x - start.x, now.y - start.y) < 7) return;
-    if (start.mouse && start.li && pickUp()) return drag(now.x, now.y);
+    if (!start.canvas || Math.hypot(now.x - start.x, now.y - start.y) < (start.id && !start.mouse ? WOBBLE : 7)) return;
+    if (start.mouse && start.id && pickUp()) return drag(now.x, now.y);
     hold();
   }
   pan(now.x - before.x, now.y - before.y);
@@ -691,11 +695,14 @@ function openMenu() {
   } });
   const grid = choices('شكل الخلفية', 'grid', [{ id: 'squares', name: 'مربعات' }, { id: 'dots', name: 'نقاط' }], document.documentElement.dataset.grid || 'squares');
   grid.addEventListener('change', (event) => setGrid(event.target.value));
+  const version = h('p', {});
+  globalThis.caches?.keys().then((keys) => { const mine = keys.find((k) => k.startsWith('goals-v')); if (mine) version.textContent = `رقم النسخة: ${mine.slice(7)}`; }).catch(() => {});
   openSheet('الإعدادات',
     h('div', { class: 'menu' },
       grid,
       h('button', { class: 'btn', onclick: exportBackup }, 'تصدير نسخة احتياطية'),
       h('button', { class: 'btn', onclick: () => file.click() }, 'استيراد نسخة احتياطية'), file,
+      version,
       h('p', {}, 'الحساب: ', h('bdi', {}, state.user.email || '')),
       h('button', { class: 'btn', onclick: async () => {
         if (state.pending && !await ask('الخروج الآن؟', 'عندك تعديلات لم تصل للخادم بعد. الأفضل تنتظر حتى يظهر «تم الحفظ».', 'خروج')) return;
@@ -736,4 +743,16 @@ if (store.configured) {
   screen('بقيت خطوة الربط', 'التطبيق جاهز، وينقصه لصق إعدادات Firebase في الملف firebase-config.js.');
 }
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// النسخة الجديدة تصل وحدها: نبحث عنها عند كل رجوع للتطبيق، ثم نعيد فتح الصفحة إذا لم يكن المستخدم يكتب أو يسحب.
+if ('serviceWorker' in navigator) {
+  const workers = navigator.serviceWorker;
+  let installed = Boolean(workers.controller); // أول تثبيت لا يحتاج إعادة فتح
+  const reload = () => {
+    if (sheet.open || confirmBox.open || pointers.size) return setTimeout(reload, 1000);
+    location.reload();
+  };
+  workers.addEventListener('controllerchange', () => { if (installed) reload(); installed = true; });
+  workers.register('sw.js').then((registration) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) registration.update().catch(() => {}); });
+  }).catch(() => {});
+}

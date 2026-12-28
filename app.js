@@ -190,12 +190,15 @@ function place() {
   at.y = clamp(at.y, area.top + KEEP - size.height * scale, area.top + area.height - KEEP / 2);
   part('tree').style.transform = `translate(${at.x}px, ${at.y}px) scale(${scale})`;
   // المربعات تتحرك مع الشجرة، وتبقى صغيرة مهما كان التكبير.
-  let step = 8 * scale;
-  while (step < 6) step *= 2;
-  while (step > 12) step /= 2;
+  let step = 5 * scale;
+  while (step < 4) step *= 2;
+  while (step >= 8) step /= 2;
+  // على بكسل كامل، وإلا ظهرت بعض الخطوط أوضح من غيرها.
+  const whole = (value) => Math.round(value * devicePixelRatio) / devicePixelRatio;
+  step = whole(step);
   const canvas = part('canvas').style;
   canvas.setProperty('--step', `${step}px`);
-  canvas.backgroundPosition = `${at.x}px ${at.y}px`;
+  canvas.backgroundPosition = `${whole(at.x)}px ${whole(at.y)}px`;
 }
 
 // يغيّر الحجم مع تثبيت النقطة (x, y) من الشاشة.

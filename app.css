@@ -8,29 +8,28 @@
 /* الوضع يختاره المستخدم من الزر، والليلي هو الأساس. main للخطوط والحدود، و fill للخلفيات التي فوقها كلام أبيض */
 :root {
   color-scheme: dark;
-  --bg: #000000; --card: #111315; --ink: #ffffff; --soft: #b4b9be; --line: #3a3e42; --grid: rgb(255 255 255 / .05); --grid-strong: rgb(255 255 255 / .08); --dot: rgb(255 255 255 / .2);
+  --bg: #000000; --card: #111315; --ink: #ffffff; --soft: #b4b9be; --line: #3a3e42; --grid: rgb(255 255 255 / .05); --dot: rgb(255 255 255 / .2);
   --main: #4fc795; --fill: #1f7a5c; --on-main: #ffffff; --danger: #ff9f97; --late: #46201f; --soon: #3b2f10; --none: #1a222b; --done: #12342a;
   --lift: 68%;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #ffffff; --card: #ffffff; --ink: #15191c; --soft: #555d64; --line: #cfd4d8; --grid: rgb(0 0 0 / .045); --grid-strong: rgb(0 0 0 / .08); --dot: rgb(0 0 0 / .2);
+  --bg: #ffffff; --card: #ffffff; --ink: #15191c; --soft: #555d64; --line: #cfd4d8; --grid: rgb(0 0 0 / .045); --dot: rgb(0 0 0 / .2);
   --main: #1f7a5c; --danger: #ab2f2f; --late: #fbe6e3; --soon: #fbf0d3; --none: #e9eef2; --done: #e2f1ea;
   --lift: 100%;
 }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-/* مربعات صغيرة مثل ورق المصممين، وخط أوضح قليلًا كل خمسة. وفي اللوحة تتحرك مع الشجرة */
+/* مربعات صغيرة متساوية مثل ورق المصممين. وفي اللوحة تتحرك مع الشجرة */
 body, .canvas {
-  --step: 8px; --wide: calc(var(--step) * 5);
-  background-image: linear-gradient(var(--grid-strong) 1px, transparent 1px), linear-gradient(90deg, var(--grid-strong) 1px, transparent 1px),
-    linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: var(--wide) var(--wide), var(--wide) var(--wide), var(--step) var(--step), var(--step) var(--step);
+  --step: 5px;
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: var(--step) var(--step);
 }
 :root[data-grid="dots"] :is(body, .canvas) {
   background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.5px);
-  background-size: calc(var(--step) * 1.75) calc(var(--step) * 1.75);
+  background-size: calc(var(--step) * 3) calc(var(--step) * 3);
 }
 body {
   margin: 0; color: var(--ink); background-color: var(--bg);

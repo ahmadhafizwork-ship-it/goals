@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import {
-  PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS,
-  todayKey, daysUntil, dueText, compareGoals, progress, alerts, parseBackup, calendarUrl,
+  PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
+  todayKey, daysUntil, dueText, buildTree, descendants, progress, alerts, parseBackup, calendarUrl,
 } from './logic.js';
 
 const OWNER = 'أحمد حافظ';
@@ -11,6 +11,7 @@ const confirmBox = document.getElementById('confirm');
 const toastBox = document.getElementById('toast');
 
 let state = null;
+let tree = null;
 let pendingSince = 0;
 let closed = new Set(readClosed());
 
@@ -93,6 +94,13 @@ function statusInfo() {
   return navigator.onLine ? ['ok', 'تم الحفظ ✓'] : ['wait', 'بدون نت'];
 }
 
+const byOrder = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
+const allBranches = () => [MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
+const branchOf = (project) => (state.branches.some((b) => b.id === project.branch) ? project.branch : MAIN_BRANCH.id);
+const allProjects = () => [...state.projects].sort(byOrder);
+// نسمي ما تحت «مشاريعي» مشروعًا، وما تحت غيره قسمًا.
+const kindOf = (branchId) => (branchId === MAIN_BRANCH.id ? 'مشروع' : 'قسم');
+
 function render() {
   if (!state) return;
   if (!state.user) return showLogin();
@@ -100,7 +108,9 @@ function render() {
   if (!state.ready) { root.replaceChildren(h('p', { class: 'loading' }, 'جارٍ تحميل أهدافك…')); return; }
 
   const focusKey = root.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  const projects = [...state.projects].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  tree = buildTree(state.goals);
+  const branches = allBranches();
+  const projects = allProjects();
   const [kind, label] = statusInfo();
   const oldChart = root.querySelector('.chart');
   const scroll = oldChart?.scrollLeft;
@@ -113,13 +123,11 @@ function render() {
       renderAlerts(projects),
       h('div', { class: 'chart' }, h('div', { class: 'tree' },
         h('h1', { class: 'node owner' }, OWNER),
-        h('h2', { class: 'node mine' }, 'مشاريعي'),
-        projects.length
-          ? h('ul', { class: 'projects' }, projects.map(renderProject))
-          : h('p', { class: 'empty' }, 'ابدأ بإضافة أول مشروع، ثم أضف أهدافه.')))),
+        h('ul', { class: 'row' }, branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id))))))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
-      h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع')),
+      h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع'),
+      h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '➕ فرع')),
   );
   // نحافظ على مكان التمرير عند كل تحديث، ونبدأ من منتصف الشجرة تحت الاسم.
   const chart = root.querySelector('.chart');
@@ -129,7 +137,7 @@ function render() {
 }
 
 function renderAlerts(projects) {
-  const { late, soon, empty } = alerts(projects, state.goals);
+  const { late, soon, empty } = alerts(projects, [...tree.nodes.values()]);
   if (!late.length && !soon.length && !empty.length) return null;
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const goalRow = ({ goal, days }) => h('li', {},
@@ -140,7 +148,7 @@ function renderAlerts(projects) {
   return h('section', { class: 'alerts', 'aria-label': 'تنبيهات' },
     group('late', 'أهداف متأخرة', late.map(goalRow)),
     group('soon', 'موعدها قريب', soon.map(goalRow)),
-    group('none', 'مشاريع بدون أهداف', empty.map((p) => h('li', {},
+    group('none', 'بدون أهداف', empty.map((p) => h('li', {},
       h('button', { class: 'alert-row', 'data-key': `alert-${p.id}`, onclick: () => openGoal({ projectId: p.id }) },
         h('bdi', {}, p.name), h('b', {}, 'أضف هدفًا'))))));
 }
@@ -151,43 +159,70 @@ function toggleBranch(key) {
   render();
 }
 
+function renderBranch(branch, projects) {
+  const key = `b-${branch.id}`;
+  const open = !closed.has(key);
+  const main = branch.id === MAIN_BRANCH.id;
+  return h('li', { class: 'twig' },
+    h('div', { class: 'node mine' },
+      h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': key, onclick: () => toggleBranch(key) },
+        h('span', { class: 'name' }, h('bdi', {}, branch.name)),
+        !open && projects.length > 0 && h('span', { class: 'percent' }, `مطوي، بداخله ${projects.length}`)),
+      h('button', { class: 'icon', 'aria-label': `إضافة ${kindOf(branch.id)} في ${branch.name}`, 'data-key': `ba-${branch.id}`, onclick: () => openProject(null, branch.id) }, '＋'),
+      !main && h('button', { class: 'icon', 'aria-label': `تعديل فرع ${branch.name}`, 'data-key': `be-${branch.id}`, onclick: () => openBranch(branch) }, '✎')),
+    open && (projects.length
+      ? h('ul', { class: 'row projects' }, projects.map(renderProject))
+      : h('p', { class: 'empty' }, `اضغط ＋ لإضافة أول ${kindOf(branch.id)}.`)));
+}
+
 function renderProject(project) {
-  const goals = state.goals.filter((g) => g.projectId === project.id).sort(compareGoals);
+  const goals = tree.roots.filter((g) => g.projectId === project.id);
   const { done, total, percent } = progress(goals);
   const open = !closed.has(project.id);
-  return h('li', { class: 'project', style: { '--c': project.color } },
+  return h('li', { class: 'twig project', style: { '--c': project.color } },
     h('div', { class: 'node project-node' },
       h('button', { class: 'branch', 'aria-expanded': String(open), 'data-key': `p-${project.id}`, onclick: () => toggleBranch(project.id) },
         h('span', { class: 'name' }, h('bdi', {}, project.name)),
         h('span', { class: 'percent' }, percent === null ? 'لا توجد أهداف' : `${percent}%، ${done} من ${total}`)),
-      h('button', { class: 'icon', 'aria-label': `تعديل مشروع ${project.name}`, 'data-key': `pe-${project.id}`, onclick: () => openProject(project) }, '✎'),
+      h('button', { class: 'icon', 'aria-label': `تعديل ${project.name}`, 'data-key': `pe-${project.id}`, onclick: () => openProject(project) }, '✎'),
       percent !== null && h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: { width: `${percent}%` } }))),
     open && h('ul', { class: 'goals' },
       goals.map((goal) => renderGoal(goal, project)),
-      h('li', { class: 'goal-add' }, h('button', { class: 'btn small', 'aria-label': `إضافة هدف في ${project.name}`, 'data-key': `pa-${project.id}`,
+      h('li', { class: 'item' }, h('button', { class: 'btn small', 'aria-label': `إضافة هدف في ${project.name}`, 'data-key': `pa-${project.id}`,
         onclick: () => openGoal({ projectId: project.id }) }, '＋ هدف'))));
 }
 
-function renderGoal(goal, project) {
+function renderGoal(goal, project, nested = false) {
   const priority = PRIORITIES.find((p) => p.id === goal.priority);
   const impact = IMPACTS.find((i) => i.id === goal.impact);
-  const section = project.sections.find((s) => s.id === goal.section);
+  const section = !nested && project.sections.length > 1 && project.sections.find((s) => s.id === goal.section);
   const days = goal.dueDate ? daysUntil(goal.dueDate) : null;
   const date = goal.dueDate && new Date(`${goal.dueDate}T00:00`).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long' });
-  return h('li', { class: goal.done ? 'goal done' : 'goal' },
-    h('button', { class: 'goal-main', 'aria-pressed': String(goal.done), 'data-key': `g-${goal.id}`, onclick: () => store.toggleGoal(goal) },
-      h('span', { class: 'check', 'aria-hidden': 'true' }, goal.done ? '✓' : ''),
-      h('span', { class: 'goal-text' },
-        h('bdi', { class: 'title' }, goal.title),
-        h('span', { class: 'meta' },
-          h('span', {}, `${priority.icon} ${priority.name}`),
-          h('span', {}, `تأثير ${impact.name}`),
-          section && h('span', {}, h('bdi', {}, section.name)),
-          goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'overdue' : '' }, goal.done ? date : `${date}، ${dueText(days)}`)))),
-    h('div', { class: 'goal-tools' },
-      !goal.done && days !== null && days >= 0 && h('a', { class: 'icon', target: '_blank', rel: 'noopener noreferrer', title: 'ذكّرني في تقويم جوجل',
-        'aria-label': `تذكير في تقويم جوجل: ${goal.title}`, 'data-key': `gc-${goal.id}`, href: calendarUrl(goal, project.name) }, '🔔'),
-      h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎')));
+  const parent = goal.children.length > 0;
+  const open = !closed.has(goal.id);
+  // الهدف الذي تحته أهداف: الضغط عليه يطويه، وحالته تأتي مما تحته.
+  const action = parent
+    ? { 'aria-expanded': String(open), onclick: () => toggleBranch(goal.id) }
+    : { 'aria-pressed': String(goal.done), onclick: () => store.toggleGoal(goal) };
+  return h('li', { class: 'item' },
+    h('div', { class: `goal${goal.done ? ' done' : ''}${parent ? ' parent' : ''}` },
+      h('button', { class: 'goal-main', 'data-key': `g-${goal.id}`, ...action },
+        h('span', { class: 'check', 'aria-hidden': 'true' }, goal.done ? '✓' : ''),
+        h('span', { class: 'goal-text' },
+          h('bdi', { class: 'title' }, goal.title),
+          h('span', { class: 'meta' },
+            h('span', {}, `${priority.icon} ${priority.name}`),
+            h('span', {}, `تأثير ${impact.name}`),
+            section && h('span', {}, h('bdi', {}, section.name)),
+            goal.dueDate && h('span', { class: !goal.done && days < 0 ? 'overdue' : '' }, goal.done ? date : `${date}، ${dueText(days)}`)))),
+      h('div', { class: 'goal-tools' },
+        parent && h('span', { class: 'count' }, h('span', { class: open ? 'chev open' : 'chev', 'aria-hidden': 'true' }), `${goal.leaves.done} من ${goal.leaves.total}`),
+        !goal.done && days !== null && days >= 0 && h('a', { class: 'icon', target: '_blank', rel: 'noopener noreferrer', title: 'ذكّرني في تقويم جوجل',
+          'aria-label': `تذكير في تقويم جوجل: ${goal.title}`, 'data-key': `gc-${goal.id}`, href: calendarUrl(goal, project.name) }, '🔔'),
+        h('button', { class: 'icon', 'aria-label': `تعديل هدف ${goal.title}`, 'data-key': `ge-${goal.id}`, onclick: () => openGoal(goal) }, '✎'),
+        h('button', { class: 'icon', title: 'هدف فرعي', 'aria-label': `إضافة هدف فرعي تحت ${goal.title}`, 'data-key': `ga-${goal.id}`,
+          onclick: () => openGoal({ projectId: goal.projectId, parentId: goal.id }) }, '＋'))),
+    parent && open && h('ul', { class: 'goals' }, goal.children.map((child) => renderGoal(child, project, true))));
 }
 
 /* ---------- النماذج ---------- */
@@ -209,58 +244,95 @@ function choices(legend, name, options, selected, cls = '') {
 
 function openGoal(goal) {
   const editing = Boolean(goal.id);
-  const projects = [...state.projects].sort((a, b) => a.order - b.order);
-  let project = projects.find((p) => p.id === goal.projectId) || projects[0];
+  const node = editing ? tree.nodes.get(goal.id) : null;
+  const below = node ? descendants(node) : [];
+  const banned = new Set([goal.id, ...below.map((g) => g.id)]);
+  const projects = allProjects();
   const title = h('textarea', { name: 'title', rows: 2, maxlength: 300, required: true, placeholder: 'مثال: كتابة وصف الصفحة الرئيسية', value: goal.title || '' });
 
+  // المكان: المشروع مباشرة، أو تحت أي هدف فيه، ما عدا الهدف نفسه وما تحته.
+  const short = (text) => (text.length > 50 ? `${text.slice(0, 50)}…` : text);
+  const options = (list, depth) => list.filter((g) => !banned.has(g.id)).flatMap((g) => [
+    h('option', { value: `${g.projectId}/${g.id}` }, `${'\u00a0\u00a0\u00a0'.repeat(depth)}↲ ${short(g.title)}`), ...options(g.children, depth + 1)]);
+  const place = h('select', { name: 'place' }, projects.map((p) => h('optgroup', { label: p.name },
+    h('option', { value: `${p.id}/` }, `${p.name} (مباشرة)`), options(tree.roots.filter((g) => g.projectId === p.id), 1))));
+  const known = projects.some((p) => p.id === goal.projectId) ? goal.projectId : projects[0].id;
+  place.value = `${known}/${goal.parentId || ''}`;
+  if (!place.value) place.value = `${known}/`;
+
+  // الهدف الفرعي يأخذ تصنيف الهدف الذي فوقه.
   const sectionBox = h('div');
   const drawSections = (selected) => {
-    const ids = project.sections.map((s) => s.id);
-    sectionBox.replaceChildren(choices('القسم', 'section', project.sections, ids.includes(selected) ? selected : ids[0]));
+    const [projectId, parentId] = place.value.split('/');
+    const { sections } = projects.find((p) => p.id === projectId);
+    const ids = sections.map((s) => s.id);
+    const inherited = parentId && tree.nodes.get(parentId).section;
+    const value = inherited || (ids.includes(selected) ? selected : ids[0]);
+    sectionBox.replaceChildren(parentId || sections.length === 1
+      ? h('input', { type: 'hidden', name: 'section', value })
+      : choices('التصنيف', 'section', sections, value));
   };
   drawSections(goal.section);
-
-  const projectBox = choices('المشروع', 'projectId', projects, project.id);
-  projectBox.addEventListener('change', (event) => {
-    project = projects.find((p) => p.id === event.target.value);
-    drawSections();
-  });
+  place.addEventListener('change', () => drawSections());
 
   const form = h('form', { onsubmit: (event) => {
     event.preventDefault();
     const data = new FormData(form);
     const text = data.get('title').trim();
     if (!text) { title.value = ''; title.reportValidity(); return; }
+    const [projectId, parentId] = data.get('place').split('/');
     store.saveGoal({
       ...(editing && { id: goal.id }),
-      projectId: data.get('projectId'), section: data.get('section'), title: text,
+      projectId, parentId: parentId || null, section: data.get('section'), title: text,
       priority: Number(data.get('priority')), impact: Number(data.get('impact')), dueDate: data.get('dueDate') || null,
-    });
+    }, below);
     sheet.close();
   } },
     h('label', { class: 'field' }, 'الهدف', title),
-    projectBox, sectionBox,
+    h('label', { class: 'field' }, 'المكان', place), sectionBox,
     choices('الأولوية', 'priority', PRIORITIES.map((p) => ({ ...p, name: `${p.icon} ${p.name}` })), goal.priority || 2, 'wide'),
     choices('التأثير', 'impact', IMPACTS, goal.impact || 2),
     h('label', { class: 'field' }, 'الموعد (اختياري)', h('input', { type: 'date', name: 'dueDate', value: goal.dueDate || '' })),
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary' }, editing ? 'حفظ التعديل' : 'إضافة الهدف'),
       editing && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
-        if (await ask('حذف هذا الهدف؟', goal.title, 'حذف الهدف')) { store.deleteGoal(goal.id); sheet.close(); }
+        const detail = below.length ? `${goal.title}. ستُحذف معه الأهداف التي تحته، وعددها ${below.length}. لا يمكن التراجع.` : goal.title;
+        if (await ask('حذف هذا الهدف؟', detail, 'حذف الهدف')) { store.deleteGoals([goal.id, ...below.map((g) => g.id)]); sheet.close(); }
       } }, 'حذف')));
-  openSheet(editing ? 'تعديل الهدف' : 'هدف جديد', form);
+  openSheet(editing ? 'تعديل الهدف' : goal.parentId ? 'هدف فرعي جديد' : 'هدف جديد', form);
   if (!editing) title.focus();
 }
 
-function openProject(project) {
+function openBranch(branch) {
+  const name = h('input', { name: 'name', maxlength: 80, required: true, autocomplete: 'off', placeholder: 'مثال: شخصي', value: branch?.name || '' });
+  const form = h('form', { onsubmit: (event) => {
+    event.preventDefault();
+    if (!name.value.trim()) { name.value = ''; name.reportValidity(); return; }
+    store.saveBranch({ id: branch?.id, name: name.value.trim() });
+    sheet.close();
+  } },
+    h('label', { class: 'field' }, 'اسم الفرع', name),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary' }, branch ? 'حفظ التعديل' : 'إضافة الفرع'),
+      branch && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+        if (state.projects.some((p) => p.branch === branch.id)) return toast('في هذا الفرع أقسام. انقلها أو احذفها أولًا.');
+        if (await ask(`حذف فرع «${branch.name}»؟`, 'الفرع فارغ، ولن يُحذف معه شيء.', 'حذف الفرع')) { store.deleteBranch(branch.id); sheet.close(); }
+      } }, 'حذف')));
+  openSheet(branch ? 'تعديل الفرع' : 'فرع جديد', form);
+  if (!branch) name.focus();
+}
+
+function openProject(project, branchId = project ? branchOf(project) : MAIN_BRANCH.id) {
+  const branches = allBranches();
+  const kind = kindOf(branchId);
   const name = h('input', { name: 'name', maxlength: 80, required: true, autocomplete: 'off', value: project?.name || '' });
   const list = h('ul', { class: 'section-edit' });
-  const sections = project ? project.sections : DEFAULT_SECTIONS.map((n) => ({ id: store.newId(), name: n }));
+  const sections = project ? project.sections : (branchId === MAIN_BRANCH.id ? DEFAULT_SECTIONS : PERSONAL_SECTIONS).map((n) => ({ id: store.newId(), name: n }));
   const addRow = (section, focus) => {
-    const input = h('input', { 'data-id': section.id, maxlength: 40, required: true, autocomplete: 'off', 'aria-label': 'اسم القسم', value: section.name });
-    const row = h('li', {}, input, h('button', { type: 'button', class: 'icon', 'aria-label': 'حذف القسم', onclick: () => {
-      if (list.children.length === 1) return toast('يحتاج المشروع قسمًا واحدًا على الأقل.');
-      if (state.goals.some((g) => g.projectId === project?.id && g.section === section.id)) return toast('في هذا القسم أهداف. انقلها أو احذفها أولًا.');
+    const input = h('input', { 'data-id': section.id, maxlength: 40, required: true, autocomplete: 'off', 'aria-label': 'اسم التصنيف', value: section.name });
+    const row = h('li', {}, input, h('button', { type: 'button', class: 'icon', 'aria-label': 'حذف التصنيف', onclick: () => {
+      if (list.children.length === 1) return toast('يلزم تصنيف واحد على الأقل.');
+      if (state.goals.some((g) => g.projectId === project?.id && g.section === section.id)) return toast('في هذا التصنيف أهداف. انقلها أو احذفها أولًا.');
       row.remove();
     } }, '✕'));
     list.append(row);
@@ -275,25 +347,27 @@ function openProject(project) {
     if (blank) { blank.value = ''; blank.reportValidity(); return; }
     store.saveProject({
       ...(project && { id: project.id }),
+      branch: branches.length > 1 ? new FormData(form).get('branch') : branchId,
       name: name.value.trim(), color: new FormData(form).get('color'),
       sections: inputs.slice(1).map((i) => ({ id: i.dataset.id, name: i.value.trim() })),
     });
     sheet.close();
   } },
-    h('label', { class: 'field' }, 'اسم المشروع', name),
+    h('label', { class: 'field' }, 'الاسم', name),
+    branches.length > 1 && choices('تحت', 'branch', branches, branchId),
     choices('اللون', 'color', COLORS.map((c, i) => ({ id: c, color: c, label: `لون ${i + 1}` })), project?.color || COLORS[state.projects.length % COLORS.length], 'colors'),
-    h('fieldset', {}, h('legend', {}, 'الأقسام'), list,
-      h('button', { type: 'button', class: 'btn small', onclick: () => addRow({ id: store.newId(), name: '' }, true) }, '➕ قسم')),
+    h('fieldset', {}, h('legend', {}, 'تصنيفات الأهداف'), list,
+      h('button', { type: 'button', class: 'btn small', onclick: () => addRow({ id: store.newId(), name: '' }, true) }, '➕ تصنيف')),
     h('div', { class: 'actions' },
-      h('button', { class: 'btn primary' }, project ? 'حفظ التعديل' : 'إضافة المشروع'),
+      h('button', { class: 'btn primary' }, project ? 'حفظ التعديل' : 'إضافة'),
       project && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
         const count = state.goals.filter((g) => g.projectId === project.id).length;
-        if (await ask(`حذف مشروع «${project.name}»؟`, count ? `ستُحذف معه كل أهدافه، وعددها ${count}. لا يمكن التراجع.` : 'لا يمكن التراجع.', 'حذف المشروع')) {
+        if (await ask(`حذف «${project.name}»؟`, count ? `ستُحذف معه كل أهدافه، وعددها ${count}. لا يمكن التراجع.` : 'لا يمكن التراجع.', 'حذف الكل')) {
           store.deleteProject(project.id, state.goals);
           sheet.close();
         }
       } }, 'حذف')));
-  openSheet(project ? 'تعديل المشروع' : 'مشروع جديد', form);
+  openSheet(project ? `تعديل ${project.name}` : `${kind} جديد`, form);
   if (!project) name.focus();
 }
 
@@ -304,7 +378,7 @@ function openMenu() {
     try {
       const data = parseBackup(await chosen.text());
       const ok = await ask('استيراد هذه النسخة؟',
-        `المشاريع: ${data.projects.length}، الأهداف: ${data.goals.length}. الموجود بنفس الرقم يُستبدل بما في الملف، والباقي لا يتغير.`, 'استيراد');
+        `الفروع: ${data.branches.length}، المشاريع والأقسام: ${data.projects.length}، الأهداف: ${data.goals.length}. الموجود بنفس الرقم يُستبدل بما في الملف، والباقي لا يتغير.`, 'استيراد');
       if (ok) { store.importAll(data); sheet.close(); toast('تم الاستيراد.'); }
     } catch (error) { toast(error.message); }
     file.value = '';
@@ -322,8 +396,8 @@ function openMenu() {
 }
 
 function exportBackup() {
-  const { projects, goals } = state;
-  const blob = new Blob([JSON.stringify({ app: 'goals', version: 1, projects, goals }, null, 2)], { type: 'application/json' });
+  const { branches, projects, goals } = state;
+  const blob = new Blob([JSON.stringify({ app: 'goals', version: 2, branches, projects, goals }, null, 2)], { type: 'application/json' });
   const link = h('a', { href: URL.createObjectURL(blob), download: `goals-${todayKey()}.json` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);

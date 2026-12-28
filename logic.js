@@ -15,6 +15,9 @@ export const IMPACTS = [
 
 export const COLORS = ['#1f7a5c', '#2f6fb0', '#b4552d', '#8a4a9e', '#a87f12', '#b03a5b', '#4d6470'];
 export const DEFAULT_SECTIONS = ['تطوير', 'تسويق', 'محتوى'];
+export const PERSONAL_SECTIONS = ['عام'];
+// الفرع الأساسي موجود دائمًا، وكل مشروع بدون فرع يتبعه.
+export const MAIN_BRANCH = { id: 'main', name: 'مشاريعي' };
 export const SOON_DAYS = 3;
 
 export function todayKey(now = new Date()) {
@@ -47,9 +50,46 @@ export function compareGoals(a, b) {
     || a.id.localeCompare(b.id);
 }
 
-export function progress(goals) {
-  const done = goals.filter((g) => g.done).length;
-  return { done, total: goals.length, percent: goals.length ? Math.round((done / goals.length) * 100) : null };
+// يبني شجرة الأهداف. الهدف الذي تحته أهداف يُحسب منفذًا إذا نُفذت كلها.
+// الأب المحذوف أو الحلقة المغلقة (تعديل من جهازين) لا تُخفي هدفًا: يظهر تحت مشروعه مباشرة.
+export function buildTree(goals) {
+  const nodes = new Map(goals.map((g) => [g.id, { ...g, children: [] }]));
+  const parentOf = (node) => {
+    const parent = nodes.get(node.parentId);
+    return parent && parent.projectId === node.projectId ? parent : null;
+  };
+  const roots = [];
+  for (const node of nodes.values()) {
+    let parent = parentOf(node);
+    const seen = new Set();
+    for (let up = parent; up && !seen.has(up); up = parentOf(up)) {
+      if (up === node) { parent = null; break; }
+      seen.add(up);
+    }
+    (parent ? parent.children : roots).push(node);
+  }
+  const finish = (node) => {
+    node.children.forEach(finish);
+    if (node.children.length) {
+      node.leaves = progress(node.children);
+      node.done = node.children.every((c) => c.done);
+      node.children.sort(compareGoals);
+    } else {
+      node.leaves = { done: node.done ? 1 : 0, total: 1 };
+    }
+  };
+  roots.forEach(finish);
+  roots.sort(compareGoals);
+  return { nodes, roots };
+}
+
+export const descendants = (node) => node.children.flatMap((c) => [c, ...descendants(c)]);
+
+// النسبة من الأهداف الأخيرة في كل فرع، حتى لا يُحسب الهدف مرتين.
+export function progress(nodes) {
+  const done = nodes.reduce((sum, n) => sum + n.leaves.done, 0);
+  const total = nodes.reduce((sum, n) => sum + n.leaves.total, 0);
+  return { done, total, percent: total ? Math.round((done / total) * 100) : null };
 }
 
 export function alerts(projects, goals, today = todayKey()) {
@@ -83,28 +123,35 @@ const time = (v, fallback) => (Number.isFinite(v) ? v : fallback);
 export function parseBackup(text, now = Date.now()) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('الملف ليس نسخة احتياطية صالحة.'); }
-  if (data?.app !== 'goals' || !Array.isArray(data.projects) || !Array.isArray(data.goals)) {
+  if (data?.app !== 'goals' || !Array.isArray(data.projects) || !Array.isArray(data.goals)
+    || (data.branches != null && !Array.isArray(data.branches))) {
     throw new Error('الملف ليس نسخة احتياطية من هذه اللوحة.');
   }
   const bad = () => { throw new Error('في الملف بيانات ناقصة أو تالفة، ولم يُستورد منه شيء.'); };
+  const branches = (data.branches ?? []).map((b, i) => {
+    if (!isId(b?.id) || !isText(b.name, 80)) bad();
+    return { id: b.id, name: b.name.trim(), order: time(b.order, now + i), createdAt: time(b.createdAt, now), updatedAt: now };
+  });
   const projects = data.projects.map((p, i) => {
     if (!isId(p?.id) || !isText(p.name, 80) || !Array.isArray(p.sections) || !p.sections.length) bad();
+    if (p.branch != null && !isId(p.branch)) bad();
     if (!p.sections.every((s) => isId(s?.id) && isText(s.name, 40))) bad();
     return {
-      id: p.id, name: p.name.trim(), color: COLORS.includes(p.color) ? p.color : COLORS[0],
+      id: p.id, branch: p.branch ?? MAIN_BRANCH.id, name: p.name.trim(), color: COLORS.includes(p.color) ? p.color : COLORS[0],
       sections: p.sections.map((s) => ({ id: s.id, name: s.name.trim() })),
       order: time(p.order, now + i), createdAt: time(p.createdAt, now), updatedAt: now,
     };
   });
   const goals = data.goals.map((g) => {
     if (!isId(g?.id) || !isId(g.projectId) || !isId(g.section) || !isText(g.title, 300)) bad();
+    if (g.parentId != null && !isId(g.parentId)) bad();
     if (!PRIORITIES.some((x) => x.id === g.priority) || !IMPACTS.some((x) => x.id === g.impact)) bad();
     if (g.dueDate && !(/^\d{4}-\d{2}-\d{2}$/.test(g.dueDate) && Number.isFinite(Date.parse(g.dueDate)))) bad();
     return {
-      id: g.id, projectId: g.projectId, section: g.section, title: g.title.trim(),
+      id: g.id, projectId: g.projectId, parentId: g.parentId ?? null, section: g.section, title: g.title.trim(),
       priority: g.priority, impact: g.impact, dueDate: g.dueDate || null, done: g.done === true,
       doneAt: g.done === true ? time(g.doneAt, now) : null, createdAt: time(g.createdAt, now), updatedAt: now,
     };
   });
-  return { projects, goals };
+  return { branches, projects, goals };
 }

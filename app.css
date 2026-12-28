@@ -25,7 +25,7 @@ ul { list-style: none; }
 h1 { font-size: 1.6rem; line-height: 1.35; }
 h2 { font-size: 1.1rem; line-height: 1.45; }
 small { font-size: .85rem; color: var(--soft); font-weight: 400; }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
 
@@ -54,37 +54,43 @@ button { cursor: pointer; touch-action: manipulation; }
 .alert-row small { display: block; color: inherit; opacity: .8; }
 .alert-row b { flex: none; font-size: .9rem; font-weight: 600; }
 
-/* الشجرة: الاسم، ثم مشاريعي، ثم المشاريع بجانب بعض، وتحت كل مشروع أهدافه */
+/* الشجرة: الاسم، ثم الفروع، ثم المشاريع بجانب بعض، وتحت كل مشروع أهدافه */
 .chart { overflow-x: auto; margin-inline: -1rem; padding: .25rem 1rem 1rem; }
 .tree { --wire: 2px solid var(--soft); width: max-content; min-width: 100%; display: flex; flex-direction: column; align-items: center; }
 .node { position: relative; border-radius: .875rem; background: var(--card); border: 2px solid var(--line); text-align: center; }
 .owner { padding: .625rem 2.5rem; background: var(--main); border-color: var(--main); color: var(--on-main); font-size: clamp(1.6rem, 3vw, 2.5rem); }
-.mine { margin-block-start: 1.75rem; padding: .5rem 2rem; border-color: var(--main); font-size: 1.25rem; }
-.mine::before, .projects::before { content: ''; position: absolute; inset-inline-start: 50%; height: 1.75rem; border-inline-start: var(--wire); }
-.mine::before { bottom: calc(100% + 2px); }
-.projects { position: relative; align-self: stretch; display: flex; justify-content: center; padding-block-start: 1.75rem; }
-.projects::before { top: 0; }
-.project { position: relative; flex: 1 1 15rem; width: 15rem; max-width: 24rem; padding: 1.75rem .5rem 0; }
-.project::before { content: ''; position: absolute; top: 0; inset-inline: 0; border-block-start: var(--wire); }
-.project:first-child::before { inset-inline-start: 50%; }
-.project:last-child::before { inset-inline-end: 50%; }
-.project::after { content: ''; position: absolute; top: 0; inset-inline-start: 50%; height: 1.75rem; border-inline-start: var(--wire); }
+.row { position: relative; align-self: stretch; display: flex; justify-content: center; padding-block-start: 1.75rem; }
+.row::before, .twig::after { content: ''; position: absolute; top: 0; inset-inline-start: 50%; height: 1.75rem; border-inline-start: var(--wire); }
+.twig { position: relative; flex: 1 0 auto; padding: 1.75rem .5rem 0; }
+.twig::before { content: ''; position: absolute; top: 0; inset-inline: 0; border-block-start: var(--wire); }
+.twig:first-child::before { inset-inline-start: 50%; }
+.twig:last-child::before { inset-inline-end: 50%; }
+.mine { display: flex; align-items: center; width: fit-content; min-width: 14rem; margin-inline: auto; border-color: var(--main); }
+.project { flex: 1 0 16rem; width: 16rem; max-width: 24rem; }
 .project-node { display: flex; align-items: center; overflow: hidden; border-color: var(--c); }
-.branch { flex: 1; min-width: 0; display: grid; min-height: 4.25rem; align-content: center; padding: .5rem; padding-inline-start: 2.75rem; border: 0; background: none; }
-.branch .name { font-size: 1.15rem; font-weight: 700; line-height: 1.45; }
+.branch { flex: 1; min-width: 0; display: grid; min-height: 3rem; align-content: center; padding: .375rem .75rem; border: 0; background: none; }
+.branch .name { font-size: 1.2rem; font-weight: 700; line-height: 1.45; }
+.project-node .branch { min-height: 4.25rem; padding-inline-start: 2.75rem; }
 .percent { font-size: .9rem; color: var(--soft); }
 .meter { position: absolute; inset-inline: 0; bottom: 0; height: 5px; background: var(--line); }
 .meter i { display: block; height: 100%; background: var(--c); }
-.goals { display: grid; }
-.goal, .goal-add { position: relative; margin-block-start: 1rem; }
-.goal::before, .goal-add::before { content: ''; position: absolute; bottom: 100%; inset-inline-start: 50%; height: 1rem; border-inline-start: 2px solid var(--c); }
-.goal { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: .75rem; }
-.goal::before { bottom: calc(100% + 1px); }
+
+/* الأهداف: كل مستوى ينزل تحت الذي قبله بخط جانبي */
+.goals { margin-inline-start: .75rem; }
+.goals .goals { margin-inline-start: .375rem; }
+.item { position: relative; padding-block-start: .75rem; padding-inline-start: .875rem; }
+.item::before { content: ''; position: absolute; top: 0; inset-inline-start: 0; width: .875rem; height: 2.25rem; border: solid var(--c); border-width: 0 0 2px; border-inline-start-width: 2px; border-end-start-radius: .5rem; }
+.item:not(:last-child)::after { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; border-inline-start: 2px solid var(--c); }
+.goal { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; }
+.goal.parent { border-color: var(--c); }
 .goal.done { background: var(--done); border-color: var(--main); }
-.goal-add { text-align: center; }
-.goal-main { flex: 1; min-width: 0; display: flex; gap: .625rem; align-items: flex-start; padding: .75rem; padding-inline-end: 0; border: 0; background: none; text-align: start; }
-.goal-tools { flex: none; display: flex; flex-direction: column; }
+.goal-main { width: 100%; display: flex; gap: .625rem; align-items: flex-start; padding: .75rem .75rem .25rem; border: 0; background: none; text-align: start; }
+.goal-tools { display: flex; align-items: center; justify-content: flex-end; }
 .goal-tools .icon { display: grid; place-items: center; text-decoration: none; }
+.count { display: flex; align-items: center; gap: .5rem; margin-inline: .875rem auto; font-size: .9rem; font-weight: 600; }
+.chev { width: .5rem; height: .5rem; border: solid var(--soft); border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.chev.open { transform: rotate(-45deg); }
+.goal.parent .check { border-style: dashed; }
 .check { flex: none; width: 1.625rem; height: 1.625rem; border: 2px solid var(--soft); border-radius: .5rem; display: grid; place-items: center; font-weight: 700; line-height: 1; }
 .goal-text { min-width: 0; display: grid; gap: .125rem; }
 .meta { display: flex; flex-wrap: wrap; gap: 0 .875rem; font-size: .85rem; color: var(--soft); }
@@ -94,7 +100,7 @@ button { cursor: pointer; touch-action: manipulation; }
 
 .empty { padding-block: 3rem; text-align: center; color: var(--soft); }
 .bar { position: fixed; inset-inline: 0; bottom: 0; display: flex; justify-content: center; gap: .625rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background: var(--bg); border-block-start: 1px solid var(--line); }
-.bar .btn { flex: 1; max-width: 21.5rem; }
+.bar .btn { flex: 1; max-width: 16rem; padding-inline: .5rem; white-space: nowrap; }
 
 dialog { border: 0; padding: 1.25rem; background: var(--card); color: var(--ink); width: min(100%, 34rem); max-width: none; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
@@ -105,7 +111,7 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-block-end: .5rem; }
 form, .menu { display: grid; gap: 1.125rem; }
 .field, legend { font-weight: 600; }
-.field input, .field textarea, .section-edit input { display: block; width: 100%; min-height: 3rem; margin-block-start: .375rem; padding: .625rem .75rem; border: 1px solid var(--soft); border-radius: .75rem; background: var(--bg); font-weight: 400; }
+.field input, .field textarea, .field select, .section-edit input { display: block; width: 100%; min-height: 3rem; margin-block-start: .375rem; padding: .625rem .75rem; border: 1px solid var(--soft); border-radius: .75rem; background: var(--bg); font-weight: 400; }
 textarea { resize: vertical; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; margin-block-end: .375rem; }

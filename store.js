@@ -8,6 +8,9 @@ import { firebaseConfig } from './firebase-config.js';
 
 export const configured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
+const NAMES = ['branches', 'projects', 'goals'];
+const flags = () => Object.fromEntries(NAMES.map((n) => [n, false]));
+
 let auth;
 let db;
 let uid = null;
@@ -16,17 +19,17 @@ let listener = () => {};
 let session = 0;
 
 const fresh = () => ({
-  user: null, ready: false, denied: false, projects: [], goals: [],
-  pending: false, loaded: { projects: false, goals: false },
+  user: null, ready: false, denied: false, branches: [], projects: [], goals: [],
+  pending: false, loaded: flags(),
 });
 let state = fresh();
 let inflight = 0;
 let flushed = true;
-let snapPending = { projects: false, goals: false };
+let snapPending = flags();
 
 function emit() {
-  state.pending = inflight > 0 || !flushed || snapPending.projects || snapPending.goals;
-  state.ready = state.loaded.projects && state.loaded.goals;
+  state.pending = inflight > 0 || !flushed || NAMES.some((n) => snapPending[n]);
+  state.ready = NAMES.every((n) => state.loaded[n]);
   listener(state);
 }
 
@@ -43,7 +46,7 @@ export function start(onChange, onError) {
     stops = [];
     state = fresh();
     inflight = 0;
-    snapPending = { projects: false, goals: false };
+    snapPending = flags();
     uid = user?.uid ?? null;
     state.user = user ? { uid: user.uid, email: user.email } : null;
     if (!user) { flushed = true; emit(); return; }
@@ -52,7 +55,7 @@ export function start(onChange, onError) {
     waitForPendingWrites(db).catch(() => {}).then(() => {
       if (mine === session) { flushed = true; emit(); }
     });
-    for (const name of ['projects', 'goals']) {
+    for (const name of NAMES) {
       stops.push(onSnapshot(
         collection(db, 'users', uid, name),
         { includeMetadataChanges: true },
@@ -101,11 +104,19 @@ export const newId = () => crypto.randomUUID();
 
 const strip = ({ id, ...data }) => data;
 
+export function saveBranch({ id, name }) {
+  const now = Date.now();
+  if (id) commit([{ type: 'update', in: 'branches', id, data: { name, updatedAt: now } }]);
+  else commit([{ type: 'set', in: 'branches', id: newId(), data: { name, order: now, createdAt: now, updatedAt: now } }]);
+}
+
+export const deleteBranch = (id) => commit([{ type: 'delete', in: 'branches', id }]);
+
 export function saveProject(project) {
   const now = Date.now();
   if (project.id) {
-    const { id, name, color, sections } = project;
-    commit([{ type: 'update', in: 'projects', id, data: { name, color, sections, updatedAt: now } }]);
+    const { id, branch, name, color, sections } = project;
+    commit([{ type: 'update', in: 'projects', id, data: { branch, name, color, sections, updatedAt: now } }]);
     return id;
   }
   const id = newId();
@@ -113,10 +124,16 @@ export function saveProject(project) {
   return id;
 }
 
-export function saveGoal(goal) {
+// ما تحت الهدف ينتقل معه إلى مشروعه وتصنيفه الجديد.
+export function saveGoal(goal, below = []) {
   const now = Date.now();
   if (goal.id) {
-    commit([{ type: 'update', in: 'goals', id: goal.id, data: { ...strip(goal), updatedAt: now } }]);
+    const { projectId, section } = goal;
+    commit([
+      { type: 'update', in: 'goals', id: goal.id, data: { ...strip(goal), updatedAt: now } },
+      ...below.filter((g) => g.projectId !== projectId || g.section !== section)
+        .map((g) => ({ type: 'update', in: 'goals', id: g.id, data: { projectId, section, updatedAt: now } })),
+    ]);
   } else {
     commit([{ type: 'set', in: 'goals', id: newId(), data: { ...strip(goal), done: false, doneAt: null, createdAt: now, updatedAt: now } }]);
   }
@@ -127,7 +144,7 @@ export function toggleGoal(goal) {
   commit([{ type: 'update', in: 'goals', id: goal.id, data: { done: !goal.done, doneAt: goal.done ? null : now, updatedAt: now } }]);
 }
 
-export const deleteGoal = (id) => commit([{ type: 'delete', in: 'goals', id }]);
+export const deleteGoals = (ids) => commit(ids.map((id) => ({ type: 'delete', in: 'goals', id })));
 
 export function deleteProject(id, goals) {
   commit([
@@ -136,8 +153,9 @@ export function deleteProject(id, goals) {
   ]);
 }
 
-export function importAll({ projects, goals }) {
+export function importAll({ branches, projects, goals }) {
   commit([
+    ...branches.map((b) => ({ type: 'set', in: 'branches', id: b.id, data: strip(b) })),
     ...projects.map((p) => ({ type: 'set', in: 'projects', id: p.id, data: strip(p) })),
     ...goals.map((g) => ({ type: 'set', in: 'goals', id: g.id, data: strip(g) })),
   ]);

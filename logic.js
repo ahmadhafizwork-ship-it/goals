@@ -125,6 +125,23 @@ export function alerts(projects, goals, today = todayKey()) {
   };
 }
 
+// السجل: الأهداف المرمية تبقى فيه 30 يومًا. ما رُمي معًا (الهدف وما تحته) سطر واحد، والأحدث أولًا.
+export const LOG_DAYS = 30;
+export function readLog(records, now = Date.now()) {
+  const groups = new Map();
+  const expired = [];
+  for (const g of records) {
+    const left = LOG_DAYS - Math.floor((now - g.trashedAt) / 86400000);
+    if (left <= 0) { expired.push(g.id); continue; }
+    const key = `${g.trashId} ${g.trashedAt}`;
+    if (!groups.has(key)) groups.set(key, { goal: g, goals: [], left });
+    const group = groups.get(key);
+    group.goals.push(g);
+    if (g.id === g.trashId) group.goal = g;
+  }
+  return { expired, groups: [...groups.values()].sort((a, b) => b.goal.trashedAt - a.goal.trashedAt) };
+}
+
 // رابط يفتح تقويم جوجل بموعد جاهز الساعة 9 صباحًا بتوقيت المستخدم، ولا يُحفظ إلا إذا ضغط حفظ.
 export function calendarUrl(goal, projectName) {
   const day = goal.dueDate.replaceAll('-', '');

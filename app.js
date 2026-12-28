@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
-  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl,
+  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog,
 } from './logic.js';
 
 const OWNER = 'أحمد حافظ';
@@ -607,8 +607,36 @@ function trash(goal) {
   const ids = [goal.id, ...descendants(node).map((g) => g.id)];
   const touched = new Set(last ? [...ids, parent.id] : ids);
   const before = state.goals.filter((g) => touched.has(g.id)).map((g) => ({ ...g }));
-  store.trashGoals(ids, last ? parent.id : null);
-  toast(ids.length > 1 ? `رُمي الهدف وما تحته، وعددها ${ids.length}.` : 'رُمي الهدف في الزبالة.', 'تراجع', () => store.putBackGoals(before));
+  store.trashGoals(ids, state.projects.find((p) => p.id === goal.projectId).name, last ? parent.id : null);
+  toast(ids.length > 1 ? `رُمي الهدف وما تحته، وعددها ${ids.length}. تلقاها في السجل.` : 'رُمي الهدف. تلقاه في السجل 30 يومًا.', 'تراجع', () => store.putBackGoals(before));
+}
+
+function openLog() {
+  const { groups } = readLog(state.log);
+  const names = new Map(state.projects.map((p) => [p.id, p.name]));
+  const row = ({ goal, goals, left }) => h('li', { class: 'log-row' },
+    h('div', {}, h('bdi', {}, goal.title), goals.length > 1 && ` (ومعه ${goals.length - 1} تحته)`,
+      h('small', {}, h('bdi', {}, names.get(goal.projectId) ?? goal.projectName), names.has(goal.projectId) ? '' : ' (محذوف)',
+        `، رُمي ${dateText(todayKey(new Date(goal.trashedAt)))}، يُحذف ${dueText(left)}`)),
+    // بدون مشروعه لا مكان له في اللوحة.
+    names.has(goal.projectId) && h('button', { type: 'button', class: 'btn small', 'aria-label': `إرجاع ${goal.title}`, 'data-key': `back-${goal.id}`, onclick: () => {
+      store.putBackGoals(goals);
+      openLog();
+      toast('رجع الهدف إلى اللوحة.');
+    } }, 'إرجاع'));
+  openSheet('السجل',
+    h('p', { class: 'note' }, 'الأهداف المنجزة التي رميتها تبقى هنا 30 يومًا، ثم تُحذف نهائيًا.'),
+    groups.length ? h('ul', { class: 'log' }, groups.map(row)) : h('p', { class: 'empty' }, 'السجل فارغ.'));
+}
+
+// يحذف من السجل ما مرّ عليه 30 يومًا، مرة واحدة لكل هدف.
+const purged = new Set();
+function purgeLog() {
+  if (!state.ready || state.denied) return;
+  const ids = readLog(state.log).expired.filter((id) => !purged.has(id));
+  if (!ids.length) return;
+  ids.forEach((id) => purged.add(id));
+  store.deleteGoals(ids);
 }
 
 /* ---------- العدّاد التنازلي ---------- */
@@ -837,6 +865,7 @@ function openMenu() {
   globalThis.caches?.keys().then((keys) => { const mine = keys.find((k) => k.startsWith('goals-v')); if (mine) version.textContent = `رقم النسخة: ${mine.slice(7)}`; }).catch(() => {});
   openSheet('الإعدادات',
     h('div', { class: 'menu' },
+      h('button', { class: 'btn', 'data-key': 'log', onclick: openLog }, `السجل: ${readLog(state.log).groups.length}`),
       grid,
       h('button', { class: 'btn', onclick: exportBackup }, 'تصدير نسخة احتياطية'),
       h('button', { class: 'btn', onclick: () => file.click() }, 'استيراد نسخة احتياطية'), file,
@@ -881,6 +910,7 @@ if (store.configured) {
     }
     state = next;
     render();
+    purgeLog();
   }, toast);
 } else {
   screen('بقيت خطوة الربط', 'التطبيق جاهز، وينقصه لصق إعدادات Firebase في الملف firebase-config.js.');

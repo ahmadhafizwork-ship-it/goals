@@ -20,7 +20,7 @@ let listener = () => {};
 let session = 0;
 
 const fresh = () => ({
-  user: null, ready: false, denied: false, branches: [], projects: [], goals: [],
+  user: null, ready: false, denied: false, branches: [], projects: [], goals: [], log: [],
   pending: false, loaded: flags(),
 });
 let state = fresh();
@@ -61,7 +61,9 @@ export function start(onChange, onError) {
         collection(db, 'users', uid, name),
         { includeMetadataChanges: true },
         (snap) => {
-          state[name] = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          const all = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+          state[name] = all.filter((d) => !d.trashedAt);
+          if (name === 'goals') state.log = all.filter((d) => d.trashedAt);
           state.loaded[name] = true;
           snapPending[name] = snap.metadata.hasPendingWrites;
           emit();
@@ -149,16 +151,23 @@ export function toggleGoal(goal) {
 
 export const deleteGoals = (ids) => commit(ids.map((id) => ({ type: 'delete', in: 'goals', id })));
 
-// يرمي أهدافًا منجزة. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.
-export function trashGoals(ids, finished) {
+// يرمي أهدافًا منجزة إلى السجل: تبقى محفوظة وعليها وقت الرمي. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.
+export function trashGoals(ids, projectName, finished) {
   const now = Date.now();
   commit([
-    ...ids.map((id) => ({ type: 'delete', in: 'goals', id })),
+    ...ids.map((id) => ({ type: 'update', in: 'goals', id, data: { trashedAt: now, trashId: ids[0], projectName } })),
     ...(finished ? [{ type: 'update', in: 'goals', id: finished, data: { done: true, doneAt: now, updatedAt: now } }] : []),
   ]);
 }
 
-export const putBackGoals = (goals) => commit(goals.map((g) => ({ type: 'set', in: 'goals', id: g.id, data: strip(g) })));
+// نغيّر الذاكرة أيضًا، حتى يختفي السطر من السجل فورًا.
+export function putBackGoals(goals) {
+  const back = goals.map(({ trashedAt, trashId, projectName, ...goal }) => goal);
+  const ids = new Set(back.map((g) => g.id));
+  state.log = state.log.filter((g) => !ids.has(g.id));
+  state.goals = [...state.goals.filter((g) => !ids.has(g.id)), ...back];
+  commit(back.map((g) => ({ type: 'set', in: 'goals', id: g.id, data: strip(g) })));
+}
 
 export function deleteProject(id, goals) {
   commit([

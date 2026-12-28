@@ -159,6 +159,7 @@ function render() {
   const layout = (list, name) => h('button', { 'aria-pressed': String(asList === list), 'data-key': list ? 'as-list' : 'as-tree', onclick: () => setLayout(list) }, name);
   const layouts = h('div', { class: 'layout', role: 'group', 'aria-label': 'شكل العرض' }, layout(false, 'شجرة'), layout(true, 'قائمة'));
   const scrolled = scrollY;
+  const was = snapshot();
 
   root.replaceChildren(
     h('header', { class: 'top' },
@@ -185,7 +186,52 @@ function render() {
   );
   measure();
   if (asList) scrollTo(0, scrolled);
+  flow(was);
   if (focusKey) root.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+}
+
+/* ---------- الحركة ---------- */
+
+// الشاشة تُرسم من جديد مع كل تعديل. فنحفظ مكان كل مربع قبل الرسم، ثم نحرّكه من مكانه القديم إلى الجديد.
+const TIME = 320;
+const EASE = 'cubic-bezier(.215, .61, .355, 1)';
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const calm = () => still.matches || document.hidden;
+const shifts = new WeakMap(); // إزاحة كل مربع مسحوب عن مكانه
+
+function spots() {
+  return new Map([...root.querySelectorAll('.movable')].map((li) => {
+    const pulled = shifts.get(li) ?? { x: 0, y: 0 };
+    const going = li.getAnimations().length ? new DOMMatrix(getComputedStyle(li).transform) : { e: 0, f: 0 };
+    return [li.dataset.id, {
+      li, up: li.parentElement.closest('.movable')?.dataset.id,
+      x: li.offsetLeft + pulled.x + going.e, y: li.offsetTop + pulled.y + going.f,
+      done: li.querySelector(':scope > .inner > .goal')?.classList.contains('done'),
+      percent: li.querySelector(':scope > .inner > .project-node > .meter > i')?.style.width,
+    }];
+  }));
+}
+
+function snapshot() {
+  const main = root.querySelector('main.canvas, main.list');
+  return main && !calm() ? { name: main.className, spots: spots(), shown: { ...shown } } : null;
+}
+
+function flow(was) {
+  if (calm()) return;
+  const time = { duration: TIME, easing: EASE };
+  const main = root.querySelector('main');
+  if (was?.name !== main.className) { main.animate([{ opacity: 0 }, { opacity: 1 }], time); return; }
+  for (const [id, now] of spots()) {
+    const old = was.spots.get(id);
+    const { li } = now;
+    if (!old || old.up !== now.up) { li.animate([{ opacity: 0 }, { opacity: 1 }], time); continue; }
+    const [dx, dy] = [old.x - now.x, old.y - now.y];
+    if (Math.abs(dx) + Math.abs(dy) > 0.5) li.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], time);
+    if (old.done !== now.done) li.querySelector('.goal').animate([{ backgroundColor: old.done ? 'var(--done)' : 'var(--card)' }, {}], time);
+    if (old.percent && now.percent && old.percent !== now.percent) li.querySelector('.meter > i').animate([{ width: old.percent }, {}], time);
+  }
+  if (!asList) glide(was.shown);
 }
 
 /* ---------- اللوحة الحرة ---------- */
@@ -195,6 +241,8 @@ function render() {
 let view = 'width';
 let scale = 1;
 let at = { x: 0, y: 0 };
+let shown = { scale: 1, x: 0, y: 0 }; // المرسوم الآن، ويختلف عن at و scale أثناء الحركة فقط
+let gliding = 0;
 let size = { width: 0, height: 0 };
 let box = { left: 0, top: 0, right: 0, bottom: 0 }; // حدود الشجرة مع المربعات المسحوبة خارجها
 const MAX_SCALE = 3;
@@ -222,7 +270,7 @@ function measure() {
   place();
 }
 
-function place() {
+function place(smooth) {
   if (view !== 'free') {
     scale = view === 'all' ? fitAll() : fitWidth();
     at = { x: (innerWidth - (box.left + box.right) * scale) / 2, y: free().top - box.top * scale };
@@ -230,9 +278,46 @@ function place() {
   const area = free();
   at.x = clamp(at.x, KEEP - box.right * scale, innerWidth - KEEP - box.left * scale);
   at.y = clamp(at.y, area.top + KEEP - box.bottom * scale, area.top + area.height - KEEP / 2 - box.top * scale);
-  part('tree').style.transform = `translate(${at.x}px, ${at.y}px) scale(${scale})`;
+  if (smooth) return glide(shown);
+  cancelAnimationFrame(gliding);
+  gliding = 0;
+  draw(scale, at.x, at.y);
+}
+
+// ينقل اللوحة بهدوء من المكان from إلى المكان المطلوب.
+function glide(from) {
+  cancelAnimationFrame(gliding);
+  gliding = 0;
+  const to = { scale, ...at };
+  if (calm() || Math.abs(from.x - to.x) + Math.abs(from.y - to.y) + Math.abs(from.scale - to.scale) * 1000 < 1) return draw(to.scale, to.x, to.y);
+  const begin = performance.now();
+  const step = (time) => {
+    const t = clamp((time - begin) / TIME, 0, 1);
+    const k = 1 - (1 - t) ** 3;
+    const mix = (name) => from[name] + (to[name] - from[name]) * k;
+    if (!part('tree')) { gliding = 0; return; }
+    draw(mix('scale'), mix('x'), mix('y'));
+    gliding = t < 1 ? requestAnimationFrame(step) : 0;
+  };
+  draw(from.scale, from.x, from.y);
+  gliding = requestAnimationFrame(step);
+}
+
+// لمسة أثناء الحركة توقفها في مكانها، حتى تتبع اللوحة الإصبع.
+function halt() {
+  if (!gliding) return;
+  cancelAnimationFrame(gliding);
+  gliding = 0;
+  scale = shown.scale;
+  at = { x: shown.x, y: shown.y };
+  view = 'free';
+}
+
+function draw(size, x, y) {
+  shown = { scale: size, x, y };
+  part('tree').style.transform = `translate(${x}px, ${y}px) scale(${size})`;
   // المربعات تتحرك مع الشجرة، وتبقى صغيرة مهما كان التكبير.
-  let step = 5 * scale;
+  let step = 5 * size;
   while (step < 4) step *= 2;
   while (step >= 8) step /= 2;
   // على بكسل كامل، وإلا ظهرت بعض الخطوط أوضح من غيرها.
@@ -240,16 +325,16 @@ function place() {
   step = whole(step);
   const canvas = part('canvas').style;
   canvas.setProperty('--step', `${step}px`);
-  canvas.backgroundPosition = `${whole(at.x)}px ${whole(at.y)}px`;
+  canvas.backgroundPosition = `${whole(x)}px ${whole(y)}px`;
 }
 
 // يغيّر الحجم مع تثبيت النقطة (x, y) من الشاشة.
-function zoomTo(value, x, y) {
+function zoomTo(value, x, y, smooth) {
   const next = clamp(value, Math.min(0.2, fitAll() / 2), MAX_SCALE);
   at = { x: x - (x - at.x) * next / scale, y: y - (y - at.y) * next / scale };
   scale = next;
   view = 'free';
-  place();
+  place(smooth);
 }
 
 function pan(dx, dy) {
@@ -260,12 +345,12 @@ function pan(dx, dy) {
 
 function zoomStep(factor) {
   const area = free();
-  zoomTo(scale * factor, area.width / 2, area.top + area.height / 2);
+  zoomTo(scale * factor, area.width / 2, area.top + area.height / 2, true);
 }
 
 function showAll() {
   view = 'all';
-  place();
+  place(true);
 }
 
 /* ---------- سحب المربعات ---------- */
@@ -293,6 +378,7 @@ function shift(li, dx, dy) {
   const inner = li.querySelector(':scope > .inner');
   const away = Boolean(dx || dy);
   const drawn = li.dataset.in !== 'goals';
+  shifts.set(li, { x: dx, y: dy });
   li.classList.toggle('moved', away);
   inner.style.transform = away ? `translate(${dx}px, ${dy}px)` : '';
   let link = li.querySelector(':scope > .link');
@@ -389,7 +475,7 @@ function arrange() {
   const before = placed();
   store.placeAll(before.map((p) => ({ ...p, pos: null })));
   view = 'width';
-  place();
+  place(true);
   toast('رجعت المربعات لترتيبها.', 'تراجع', () => store.placeAll(before.filter((p) => state[p.in].some((d) => d.id === p.id))));
 }
 
@@ -407,6 +493,7 @@ const grip = () => {
 };
 function hold() {
   clearTimeout(pressTimer);
+  halt();
   moved = true;
   root.classList.add('moving');
   for (const id of pointers.keys()) try { root.setPointerCapture(id); } catch { /* رُفع الإصبع */ }
@@ -457,6 +544,7 @@ root.addEventListener('wheel', (event) => {
   if (!part('tree')) return;
   event.preventDefault();
   if (lift) return;
+  halt();
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
   const [dx, dy] = [event.deltaX * unit, event.deltaY * unit];
   if (event.ctrlKey || event.metaKey) zoomTo(scale * Math.exp(-clamp(dy, -60, 60) * 0.006), event.clientX, event.clientY);
@@ -474,7 +562,7 @@ root.addEventListener('click', (event) => {
   if (!moved && !tiny) return;
   event.preventDefault();
   event.stopPropagation();
-  if (!moved) zoomTo(1, event.clientX, event.clientY);
+  if (!moved) zoomTo(1, event.clientX, event.clientY, true);
   moved = false;
 }, true);
 

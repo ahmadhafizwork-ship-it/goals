@@ -1,10 +1,10 @@
 // غيّر رقم الإصدار مع كل تعديل على أي ملف، حتى تصل النسخة الجديدة للأجهزة.
-const VERSION = 'goals-v28';
+const VERSION = 'goals-v29';
 const FILES = [
   './', 'app.css', 'app.js', 'logic.js', 'store.js', 'firebase-config.js', 'manifest.webmanifest',
   'vendor/firebase.js',
-  'vendor/plex-arabic-400.woff2', 'vendor/plex-arabic-600.woff2', 'vendor/plex-arabic-700.woff2',
-  'vendor/plex-latin-400.woff2', 'vendor/plex-latin-600.woff2', 'vendor/plex-latin-700.woff2',
+  'vendor/plex-arabic-300.woff2', 'vendor/plex-arabic-400.woff2', 'vendor/plex-arabic-500.woff2',
+  'vendor/plex-latin-300.woff2', 'vendor/plex-latin-400.woff2', 'vendor/plex-latin-500.woff2',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

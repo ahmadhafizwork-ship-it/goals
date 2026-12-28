@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
-  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog,
+  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog,
 } from './logic.js';
 
 const OWNER = 'أحمد حافظ';
@@ -585,8 +585,8 @@ function renderGoal(goal, project) {
           h('span', { class: 'goal-name' },
             h('span', { class: 'dot', role: 'img', title: priority.name, 'aria-label': priority.name }, priority.icon),
             h('bdi', { class: 'title' }, goal.title)),
-          shown && h('span', { class: !goal.done && days < 0 ? 'meta overdue' : 'meta' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`))),
-      shown && !goal.done && days >= 0 && timer(goal.dueDate, days),
+          shown && h('span', { class: !goal.done && days < 0 ? 'meta overdue' : 'meta' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`,
+            !goal.done && days >= 0 && timer(goal.dueDate, days)))),
       h('div', { class: 'goal-tools' },
         parent && h('button', { class: 'count', title: open ? 'إخفاء ما تحته' : 'إظهار ما تحته', 'data-key': `gv-${goal.id}`, 'aria-expanded': String(open), onclick: () => toggleBranch(goal.id) },
           eye(open), `${goal.leaves.done} من ${goal.leaves.total}`),
@@ -641,28 +641,23 @@ function purgeLog() {
 
 /* ---------- العدّاد التنازلي ---------- */
 
-const UNITS = ['يوم', 'ساعة', 'دقيقة', 'ثانية'];
-const digits = (n, i) => (i ? String(n).padStart(2, '0') : String(n));
-
 function timer(dueDate, days) {
   const end = dueEnd(dueDate);
   const left = countdown(end) ?? [0, 0, 0, 0];
-  return h('div', { class: `timer${days <= SOON_DAYS ? ' near' : ''}`, role: 'timer', 'aria-label': 'الوقت الباقي', 'data-end': String(end) },
-    UNITS.map((unit, i) => h('span', {}, h('b', {}, digits(left[i], i)), h('small', {}, unit))));
+  return h('span', { class: `timer${days <= SOON_DAYS ? ' near' : ''}`, role: 'timer', 'data-end': String(end), 'data-days': String(left[0]) },
+    'باقي ', h('b', {}, leftText(left)));
 }
 
-// كل ثانية نغيّر الأرقام فقط، بدون إعادة رسم الشجرة. وإذا انتهى الوقت نعيد الرسم ليظهر «متأخر».
+// كل ثانية نغيّر الأرقام فقط، بدون إعادة رسم الشجرة. وإذا نقص يوم أو انتهى الوقت نعيد الرسم.
 function tick() {
   setTimeout(tick, 1010 - (Date.now() % 1000));
   if (document.hidden) return;
   let over = false;
   for (const box of root.querySelectorAll('.timer')) {
     const left = countdown(Number(box.dataset.end));
-    if (!left) { over = true; continue; }
-    box.querySelectorAll('b').forEach((b, i) => {
-      const text = digits(left[i], i);
-      if (b.textContent !== text) b.textContent = text;
-    });
+    if (!left || String(left[0]) !== box.dataset.days) { over = true; continue; }
+    const text = leftText(left);
+    if (box.lastChild.textContent !== text) box.lastChild.textContent = text;
   }
   if (over) render();
 }

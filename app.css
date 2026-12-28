@@ -149,11 +149,6 @@ button { cursor: pointer; touch-action: manipulation; }
 .goal.parent { border-color: var(--tone); }
 .goal.done { background: var(--done); border-color: var(--main); }
 .goal-main { width: 100%; display: flex; gap: .625rem; align-items: flex-start; padding: .75rem .75rem .25rem; border: 0; background: none; text-align: start; }
-.timer { display: grid; grid-template-columns: repeat(4, 1fr); gap: .25rem; margin: .5rem .75rem .25rem; }
-.timer span { display: grid; justify-items: center; padding-block: .25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); }
-.timer b { font-size: 1.15rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
-.timer small { font-size: .75rem; line-height: 1.5; }
-.timer.near span { background: var(--soon); }
 .goal-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 .goal-tools .icon { width: 2.5rem; display: grid; place-items: center; text-decoration: none; }
 .count { white-space: nowrap; display: flex; align-items: center; gap: .375rem; min-height: 2.75rem; margin-inline-end: auto; padding: 0 .75rem; border: 0; background: none; font-size: .9rem; font-weight: 600; }
@@ -164,10 +159,13 @@ button { cursor: pointer; touch-action: manipulation; }
 .eye svg, .bin svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .goal.parent .check { border-style: dashed; }
 .check { flex: none; width: 1.625rem; height: 1.625rem; border: 2px solid var(--soft); border-radius: .5rem; display: grid; place-items: center; font-weight: 700; line-height: 1; }
-.goal-text { min-width: 0; display: grid; gap: .125rem; }
+.goal-text { flex: 1; min-width: 0; display: grid; gap: .125rem; }
 .goal-name { font-size: 1.05rem; font-weight: 600; }
 .dot { margin-inline-end: .375rem; font-size: .8em; line-height: 1; }
 .meta { font-size: .875rem; color: var(--soft); }
+.timer { display: inline-block; margin-inline-start: .375rem; padding-inline: .5rem; border: 1px solid var(--line); border-radius: 99px; font-size: .75rem; white-space: nowrap; }
+.timer b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.timer.near { background: var(--soon); color: var(--ink); }
 .overdue { color: var(--danger); font-weight: 600; }
 .goal.done .title { text-decoration: line-through; color: var(--soft); }
 .goal.done .check { background: var(--fill); border-color: var(--main); color: var(--on-main); }
@@ -190,10 +188,6 @@ button { cursor: pointer; touch-action: manipulation; }
 .list .goal { display: flex; flex-wrap: wrap; align-items: center; }
 .list .goal-main { flex: 1 1 9rem; width: auto; padding-block: .5rem; }
 .list .goal-tools { margin-inline-start: auto; }
-.list .timer { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 .625rem; margin: 0 3rem .5rem .75rem; }
-.list .timer span { display: flex; align-items: baseline; gap: .25rem; padding: 0; border: 0; background: none; }
-.list .timer b { font-size: 1rem; }
-.list .timer.near { width: fit-content; }
 .list .empty { padding-block: .75rem; text-align: start; }
 
 .empty { padding-block: 3rem; text-align: center; color: var(--soft); }

@@ -47,6 +47,13 @@ export function countdown(end, now = Date.now()) {
   return [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
 }
 
+// الباقي على الهدف: بالأيام، وفي آخر يوم ساعات ودقائق وثوانٍ.
+export function leftText([days, ...clock]) {
+  if (!days) return clock.map((n) => String(n).padStart(2, '0')).join(':');
+  if (days <= 2) return days === 1 ? 'يوم' : 'يومين';
+  return `${days} ${days % 100 >= 3 && days % 100 <= 10 ? 'أيام' : 'يومًا'}`;
+}
+
 export function dueText(days) {
   if (days === 0) return 'اليوم';
   if (days === 1) return 'غدًا';

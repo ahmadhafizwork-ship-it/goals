@@ -118,6 +118,18 @@ function setGrid(kind) {
   try { localStorage.setItem('goals.grid', kind); } catch { /* التخزين غير متاح */ }
 }
 
+// شكل العرض: شجرة على لوحة حرة، أو قائمة عادية تنزل بالتمرير. البيانات والإخفاء واحد في الاثنين.
+let asList = false;
+try { asList = localStorage.getItem('goals.layout') === 'list'; } catch { /* التخزين غير متاح */ }
+function setLayout(list) {
+  if (list === asList) return;
+  asList = list;
+  moved = false;
+  try { localStorage.setItem('goals.layout', list ? 'list' : 'tree'); } catch { /* التخزين غير متاح */ }
+  render();
+  scrollTo(0, 0);
+}
+
 const byOrder = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
 const allBranches = () => [state.branches.find((b) => b.id === MAIN_BRANCH.id) || MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
 const branchOf = (project) => (state.branches.some((b) => b.id === project.branch) ? project.branch : MAIN_BRANCH.id);
@@ -137,10 +149,14 @@ function render() {
   const branches = allBranches();
   const projects = allProjects();
   const [kind, label] = statusInfo();
+  const rows = branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id)));
+  const layout = (list, name) => h('button', { 'aria-pressed': String(asList === list), 'data-key': list ? 'as-list' : 'as-tree', onclick: () => setLayout(list) }, name);
+  const layouts = h('div', { class: 'layout', role: 'group', 'aria-label': 'شكل العرض' }, layout(false, 'شجرة'), layout(true, 'قائمة'));
+  const scrolled = scrollY;
 
   root.replaceChildren(
     h('header', { class: 'top' },
-      h('div', { class: 'zoom', role: 'group', 'aria-label': 'حجم الشجرة' },
+      asList ? layouts : h('div', { class: 'zoom', role: 'group', 'aria-label': 'حجم الشجرة' },
         h('button', { class: 'icon', 'aria-label': 'تكبير الشجرة', 'data-key': 'zoom-in', onclick: () => zoomStep(1.3) }, '＋'),
         h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
         h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
@@ -148,17 +164,20 @@ function render() {
       h('button', { class: 'switch', role: 'switch', title: 'الوضع الليلي', 'aria-label': 'الوضع الليلي', 'aria-checked': String(!isLight()), 'data-key': 'theme', onclick: toggleTheme },
         h('span', { class: 'track' }, h('span', { class: 'knob' }, h('span', { class: 'sun' }, '☀️'), h('span', { class: 'moon' }, '🌙')))),
       h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
-      h('div', { class: 'under' }, alertsButton(projects),
-        placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'))),
-    h('main', { class: 'canvas' }, h('div', { class: 'tree' },
-      h('h1', { class: 'node owner' }, OWNER),
-      h('ul', { class: 'row' }, branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id)))))),
+      h('div', { class: 'under' },
+        !asList && layouts,
+        alertsButton(projects),
+        !asList && placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'))),
+    asList
+      ? h('main', { class: 'list' }, h('h1', {}, OWNER), h('ul', {}, rows))
+      : h('main', { class: 'canvas' }, h('div', { class: 'tree' }, h('h1', { class: 'node owner' }, OWNER), h('ul', { class: 'row' }, rows))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '➕ هدف'),
       h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '➕ مشروع'),
       h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '➕ فرع')),
   );
   measure();
+  if (asList) scrollTo(0, scrolled);
   if (focusKey) root.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -186,6 +205,7 @@ const fitAll = () => Math.min(fitWidth(), Math.max(0.05, free().height / (box.bo
 
 function measure() {
   const node = part('tree');
+  if (part('list')) part('list').style.paddingBlockStart = `${free().top}px`; // تحت الشريط الثابت
   if (!node) return;
   const old = size;
   size = { width: node.offsetWidth, height: node.offsetHeight };

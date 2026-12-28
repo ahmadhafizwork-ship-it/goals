@@ -51,6 +51,10 @@ button { cursor: pointer; touch-action: manipulation; }
 .under:empty { display: none; }
 .arrange { position: relative; align-self: center; padding: .25rem .75rem; border: 1px solid var(--line); border-radius: 99px; background: var(--card); font-size: .875rem; font-weight: 600; }
 .arrange::after { content: ''; position: absolute; inset: -.375rem 0; }
+.layout { display: flex; border: 1px solid var(--line); border-radius: 99px; background: var(--card); overflow: hidden; }
+.layout button { min-height: 2.75rem; padding: 0 1rem; border: 0; background: none; font-size: .9rem; font-weight: 600; }
+.layout button:focus-visible { outline-offset: -4px; border-radius: 99px; }
+.layout [aria-pressed="true"] { background: var(--fill); color: var(--on-main); }
 .alerts-button { min-height: 2.75rem; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; border: 0; background: none; font-size: .875rem; font-weight: 600; }
 .alerts-button span { padding: .25rem .75rem; border: 1px solid var(--line); border-radius: 99px; }
 .late { background: var(--late); }
@@ -159,6 +163,30 @@ button { cursor: pointer; touch-action: manipulation; }
 .overdue { color: var(--danger); font-weight: 600; }
 .goal.done .title { text-decoration: line-through; color: var(--soft); }
 .goal.done .check { background: var(--fill); border-color: var(--main); color: var(--on-main); }
+
+/* القائمة: نفس المربعات، كل واحد سطر بعرض الصفحة تحت الذي قبله */
+#app:has(.list) .top { flex-wrap: wrap; }
+#app:has(.list) .under { position: static; flex-basis: 100%; max-width: none; order: 1; padding: 0; }
+#app:has(.list) .status { margin-inline-end: auto; }
+.list { max-width: 56rem; margin-inline: auto; padding-block-end: calc(6rem + env(safe-area-inset-bottom)); }
+.list .twig { padding: 1.25rem 0 0; }
+.list .row { display: block; padding: 0; }
+.list .projects { padding-inline-start: .75rem; }
+.list .projects > .twig { padding-block-start: .75rem; width: auto; max-width: none; }
+.list .mine { width: 100%; }
+.list .branch, .list .project-node .branch { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; min-height: 3rem; padding-inline: .875rem .5rem; text-align: start; }
+.list .project-node .branch { padding-block-end: .5rem; }
+.list :is(.project, .goals) { --w: 2px; }
+.list .item { padding-block-start: .5rem; }
+.list .item::before { height: 2rem; }
+.list .goal { display: flex; flex-wrap: wrap; align-items: center; }
+.list .goal-main { flex: 1 1 9rem; width: auto; padding-block: .5rem; }
+.list .goal-tools { margin-inline-start: auto; }
+.list .timer { order: 1; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0 .625rem; margin: 0 3rem .5rem .75rem; }
+.list .timer span { display: flex; align-items: baseline; gap: .25rem; padding: 0; border: 0; background: none; }
+.list .timer b { font-size: 1rem; }
+.list .timer.near { width: fit-content; }
+.list .empty { padding-block: .75rem; text-align: start; }
 
 .empty { padding-block: 3rem; text-align: center; color: var(--soft); }
 .bar { position: fixed; z-index: 2; inset-inline: 0; bottom: 0; display: flex; justify-content: center; gap: .625rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom)); background: var(--bg); border-block-start: 1px solid var(--line); }

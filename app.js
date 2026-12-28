@@ -103,6 +103,11 @@ function toggleTheme() {
   render();
 }
 
+function setGrid(kind) {
+  document.documentElement.dataset.grid = kind;
+  try { localStorage.setItem('goals.grid', kind); } catch { /* التخزين غير متاح */ }
+}
+
 const byOrder = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
 const allBranches = () => [state.branches.find((b) => b.id === MAIN_BRANCH.id) || MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
 const branchOf = (project) => (state.branches.some((b) => b.id === project.branch) ? project.branch : MAIN_BRANCH.id);
@@ -131,7 +136,7 @@ function render() {
       h('span', { class: `status ${kind}`, role: 'status' }, label),
       h('button', { class: 'icon', title: isLight() ? 'الوضع الليلي' : 'الوضع النهاري', 'aria-label': isLight() ? 'التبديل إلى الوضع الليلي' : 'التبديل إلى الوضع النهاري',
         'data-key': 'theme', onclick: toggleTheme }, isLight() ? '🌙' : '☀️'),
-      h('button', { class: 'icon', 'aria-label': 'النسخة الاحتياطية والحساب', 'data-key': 'menu', onclick: openMenu }, '⋯'),
+      h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
       alertsButton(projects)),
     h('main', { class: 'canvas' }, h('div', { class: 'tree' },
       h('h1', { class: 'node owner' }, OWNER),
@@ -184,9 +189,10 @@ function place() {
   at.x = clamp(at.x, KEEP - size.width * scale, innerWidth - KEEP);
   at.y = clamp(at.y, area.top + KEEP - size.height * scale, area.top + area.height - KEEP / 2);
   part('tree').style.transform = `translate(${at.x}px, ${at.y}px) scale(${scale})`;
-  // المربعات تتحرك وتكبر مع الشجرة، وتتباعد إذا صغرت حتى لا تزدحم.
-  let step = 20 * scale;
-  while (step < 12) step *= 5;
+  // المربعات تتحرك مع الشجرة، وتبقى صغيرة مهما كان التكبير.
+  let step = 8 * scale;
+  while (step < 6) step *= 2;
+  while (step > 12) step /= 2;
   const canvas = part('canvas').style;
   canvas.setProperty('--step', `${step}px`);
   canvas.backgroundPosition = `${at.x}px ${at.y}px`;
@@ -549,8 +555,11 @@ function openMenu() {
     } catch (error) { toast(error.message); }
     file.value = '';
   } });
-  openSheet('النسخة الاحتياطية والحساب',
+  const grid = choices('شكل الخلفية', 'grid', [{ id: 'squares', name: 'مربعات' }, { id: 'dots', name: 'نقاط' }], document.documentElement.dataset.grid || 'squares');
+  grid.addEventListener('change', (event) => setGrid(event.target.value));
+  openSheet('الإعدادات',
     h('div', { class: 'menu' },
+      grid,
       h('button', { class: 'btn', onclick: exportBackup }, 'تصدير نسخة احتياطية'),
       h('button', { class: 'btn', onclick: () => file.click() }, 'استيراد نسخة احتياطية'), file,
       h('p', {}, 'الحساب: ', h('bdi', {}, state.user.email || '')),

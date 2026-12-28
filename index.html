@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#000000">
   <script>
     // قبل الرسم، حتى لا يظهر الوضع الثاني للحظة.
-    try { if (localStorage.getItem('goals.theme') === 'light') { document.documentElement.dataset.theme = 'light'; document.querySelector('meta[name=theme-color]').content = '#ffffff'; } } catch { /* التخزين غير متاح */ }
+    try { if (localStorage.getItem('goals.theme') === 'light') { document.documentElement.dataset.theme = 'light'; document.querySelector('meta[name=theme-color]').content = '#ffffff'; } if (localStorage.getItem('goals.grid') === 'dots') document.documentElement.dataset.grid = 'dots'; } catch { /* التخزين غير متاح */ }
   </script>
   <meta name="apple-mobile-web-app-title" content="أهدافي">
   <title>أهدافي</title>

@@ -146,3 +146,4 @@ legend { padding: 0; margin-block-end: .375rem; }
 #toast { position: fixed; z-index: 5; inset-inline: 1rem; bottom: calc(6rem + env(safe-area-inset-bottom)); margin-inline: auto; width: fit-content; max-width: 30rem; padding: .75rem 1.125rem; border-radius: .75rem; background: var(--ink); color: var(--bg); opacity: 0; visibility: hidden; transition: opacity .15s; }
 #toast.show { opacity: 1; visibility: visible; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.gate img { border-radius: 22%; }

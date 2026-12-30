@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "me.ahmadhafiz.goals.personal",
+      "sha256_cert_fingerprints": ["55:76:EE:17:5F:3B:3F:55:A0:8C:1F:9B:CA:EC:2A:97:9A:D2:35:77:C4:7B:2C:D4:84:57:ED:D4:41:D5:B2:77"]
+    }
+  }
+]

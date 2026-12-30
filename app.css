@@ -111,8 +111,9 @@ button { cursor: pointer; touch-action: manipulation; }
 .alert-row small { display: block; color: inherit; opacity: .8; }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding-block: 0 .5rem; }
 .quick small { margin-inline-start: auto; color: inherit; opacity: .8; }
-.quick .btn { min-width: 2.75rem; padding-inline: .75rem; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.quick .btn { min-width: 2.5rem; padding-inline: .625rem; background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .alert:is(.late, .soon) li:not(:last-child) { border-block-end: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+.quick .btn:has(.bin) { display: grid; place-items: center; }
 .settled { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; }
 .settled small { display: block; color: inherit; opacity: .8; }
 .settled .btn { flex: none; }

@@ -158,7 +158,7 @@ export function updateGoal(id, change) {
 
 export const deleteGoals = (ids) => commit(ids.map((id) => ({ type: 'delete', in: 'goals', id })));
 
-// يرمي أهدافًا منجزة إلى السجل: تبقى محفوظة وعليها وقت الرمي. finish ينهيها مع الرمي. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.
+// يرمي أهدافًا إلى السجل: تبقى محفوظة وعليها وقت الرمي. finish ينهيها مع الرمي. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.
 export function trashGoals(ids, projectName, finished, finish = false) {
   const now = Date.now();
   commit([

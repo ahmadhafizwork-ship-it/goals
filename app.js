@@ -606,10 +606,11 @@ function goalRow({ goal, days }) {
       h('b', {}, dueText(days))));
 }
 
-// في التنبيهات تحت كل هدف: «تم» يرميه في السجل، والأرقام تمدد موعده. وبعدها يبقى السطر مكانه ومعه تراجع.
+// في التنبيهات تحت كل هدف: «تم» ينهيه ويرميه في السجل، والأرقام تمدد موعده، والزبالة ترميه كما هو. وبعدها يبقى السطر مكانه ومعه تراجع.
 function alertRow(item) {
   const { goal } = item;
   const li = goalRow(item);
+  li.dataset.goal = goal.id;
   const settle = (text, undo) => {
     const before = [...li.childNodes];
     const back = h('button', { type: 'button', class: 'btn small', 'aria-label': `تراجع: ${goal.title}`, 'data-key': `undo-${goal.id}`, onclick: () => {
@@ -620,16 +621,26 @@ function alertRow(item) {
     li.replaceChildren(h('div', { class: 'settled' }, h('span', {}, h('bdi', {}, goal.title), h('small', {}, text)), back));
     back.focus({ preventScroll: true });
   };
+  // ما تحت الهدف يُرمى معه، فنخفي سطوره من التنبيهات حتى التراجع.
+  const toss = (finish) => {
+    const { ids, undo } = throwAway(goal, finish);
+    const rows = [...sheet.querySelectorAll('[data-goal]')].filter((row) => row !== li && !row.hidden && ids.includes(row.dataset.goal));
+    rows.forEach((row) => { row.hidden = true; });
+    settle(`${finish ? 'تم' : 'رُمي'}${ids.length > 1 ? ` هو وما تحته، وعددها ${ids.length}` : ''}، وتلقاه في السجل 30 يومًا`, () => {
+      undo();
+      rows.forEach((row) => { row.hidden = false; });
+    });
+  };
   const longer = (n) => h('button', { type: 'button', class: 'btn small', dir: 'ltr', 'aria-label': `زيادة ${['يوم', 'يومين', '3 أيام'][n - 1]}: ${goal.title}`, 'data-key': `more${n}-${goal.id}`, onclick: () => {
     const dueDate = extended(goal.dueDate, n);
     store.updateGoal(goal.id, { dueDate });
     settle(`صار موعده ${dateText(dueDate, { weekday: 'long' })}`, () => store.updateGoal(goal.id, { dueDate: goal.dueDate }));
   } }, `+${n}`);
   li.append(h('div', { class: 'quick' },
-    // الهدف الذي تحته أهداف ينتهي بانتهائها.
-    !goal.children.length && h('button', { type: 'button', class: 'btn small', 'aria-label': `تم: ${goal.title}`, 'data-key': `did-${goal.id}`,
-      onclick: () => settle('تم، وتلقاه في السجل 30 يومًا', throwAway(goal, true).undo) }, '✓ تم'),
-    h('small', {}, 'زيادة أيام'), longer(1), longer(2), longer(3)));
+    h('button', { type: 'button', class: 'btn small', 'aria-label': `تم: ${goal.title}`, 'data-key': `did-${goal.id}`,
+      onclick: () => toss(true) }, '✓ تم'),
+    h('small', {}, 'زيادة أيام'), longer(1), longer(2), longer(3),
+    h('button', { type: 'button', class: 'btn small', title: 'رمي في الزبالة', 'aria-label': `رمي في الزبالة: ${goal.title}`, 'data-key': `toss-${goal.id}`, onclick: () => toss(false) }, bin())));
   return li;
 }
 
@@ -866,19 +877,20 @@ function renderGoal(goal, project) {
 
 // يرمي الهدف المنجز وما تحته بضغطة واحدة، ومعه تراجع.
 function trash(goal) {
-  const { count, undo } = throwAway(goal);
-  toast(count > 1 ? `رُمي الهدف وما تحته، وعددها ${count}. تلقاها في السجل.` : 'رُمي الهدف. تلقاه في السجل 30 يومًا.', 'تراجع', undo);
+  const { ids, undo } = throwAway(goal);
+  toast(ids.length > 1 ? `رُمي الهدف وما تحته، وعددها ${ids.length}. تلقاها في السجل.` : 'رُمي الهدف. تلقاه في السجل 30 يومًا.', 'تراجع', undo);
 }
 
 function throwAway(goal, finish = false) {
   const node = tree.nodes.get(goal.id);
   const parent = tree.nodes.get(goal.parentId);
-  const last = parent?.children.length === 1 && parent.children[0] === node;
+  // رمي هدف غير منجز لا يجعل ما فوقه منجزًا.
+  const last = (node.done || finish) && parent?.children.length === 1 && parent.children[0] === node;
   const ids = [goal.id, ...descendants(node).map((g) => g.id)];
   const touched = new Set(last ? [...ids, parent.id] : ids);
   const before = state.goals.filter((g) => touched.has(g.id)).map((g) => ({ ...g }));
   store.trashGoals(ids, state.projects.find((p) => p.id === goal.projectId).name, last ? parent.id : null, finish);
-  return { count: ids.length, undo: () => store.putBackGoals(before) };
+  return { ids, undo: () => store.putBackGoals(before) };
 }
 
 function openLog() {
@@ -895,7 +907,7 @@ function openLog() {
       toast('رجع الهدف إلى اللوحة.');
     } }, 'إرجاع'));
   openSheet('السجل',
-    h('p', { class: 'note' }, 'الأهداف المنجزة التي رميتها تبقى هنا 30 يومًا، ثم تُحذف نهائيًا.'),
+    h('p', { class: 'note' }, 'الأهداف التي رميتها تبقى هنا 30 يومًا، ثم تُحذف نهائيًا.'),
     groups.length ? h('ul', { class: 'log' }, groups.map(row)) : h('p', { class: 'empty' }, 'السجل فارغ.'));
 }
 

@@ -30,6 +30,11 @@ export function dayAfter(n, now = new Date()) {
   return todayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n));
 }
 
+// الموعد بعد تمديده n يوم: من موعده، أو من اليوم إذا فات.
+export function extended(dueDate, n, today = todayKey()) {
+  return dayAfter(n, new Date(`${dueDate < today ? today : dueDate}T00:00`));
+}
+
 // أسابيع الشهر من الأحد إلى السبت، وفي كل خانة تاريخ يومها أو null خارج الشهر.
 export function monthWeeks(year, month) {
   const cells = Array(new Date(year, month, 1).getDay()).fill(null);
@@ -139,6 +144,14 @@ export function alerts(projects, goals, today = todayKey()) {
     later: dated.filter((x) => x.days > SOON_DAYS),
     empty: projects.filter((p) => !used.has(p.id)),
   };
+}
+
+// جدول الأولويات: غير المنجز من كل المشاريع في أربع خانات، والأقرب موعدًا أولًا.
+export function matrix(projects, goals) {
+  const known = new Set(projects.map((p) => p.id));
+  const open = goals.filter((g) => known.has(g.projectId) && !g.done)
+    .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || compareGoals(a, b));
+  return PRIORITIES.map((p) => ({ ...p, goals: open.filter((g) => g.priority === p.id) }));
 }
 
 // السجل: الأهداف المرمية تبقى فيه 30 يومًا. ما رُمي معًا (الهدف وما تحته) سطر واحد، والأحدث أولًا.

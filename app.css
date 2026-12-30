@@ -109,6 +109,13 @@ button { cursor: pointer; touch-action: manipulation; }
 .alert h2 { font-size: .95rem; }
 .alert-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; width: 100%; min-height: 2.75rem; padding: .25rem 0; border: 0; background: none; text-align: start; }
 .alert-row small { display: block; color: inherit; opacity: .8; }
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding-block: 0 .5rem; }
+.quick small { margin-inline-start: auto; color: inherit; opacity: .8; }
+.quick .btn { min-width: 2.75rem; padding-inline: .75rem; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.alert:is(.late, .soon) li:not(:last-child) { border-block-end: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+.settled { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; }
+.settled small { display: block; color: inherit; opacity: .8; }
+.settled .btn { flex: none; }
 .alert.none ul { display: flex; flex-wrap: wrap; column-gap: 1rem; }
 .chip { min-height: 2.75rem; padding: 0; border: 0; background: none; font-size: .95rem; }
 .alert-row b { flex: none; font-size: .9rem; font-weight: 400; }
@@ -234,6 +241,44 @@ button { cursor: pointer; touch-action: manipulation; }
 /* زر التقويم في الزاوية، بجانب الشريط السفلي */
 .corner { position: fixed; z-index: 2; inset-inline-end: .75rem; bottom: calc(.625rem + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; border-radius: 50%; background: none; }
 @media (max-width: 21.5rem) { .corner { bottom: calc(3.75rem + env(safe-area-inset-bottom)); } }
+/* مربع الألوان الأربعة: بجانب التقويم، وفوقه في الجوال لأن الشريط يملأ السطر */
+.four { inset-inline-end: 3.75rem; }
+@media (max-width: 30rem) { .four { inset-inline-end: .75rem; bottom: calc(3.625rem + env(safe-area-inset-bottom)); } }
+@media (max-width: 21.5rem) { .four { bottom: calc(6.75rem + env(safe-area-inset-bottom)); } }
+.squares { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; width: 1.125rem; height: 1.125rem; }
+.squares i { border-radius: 2px; background: var(--q); }
+.q1 { --q: #b3312f; --on-q: #fff; }
+.q2 { --q: #e3b32c; --on-q: #1b1604; }
+.q3 { --q: #2f6fb0; --on-q: #fff; }
+.q4 { --q: #dfe3e6; --on-q: #15191c; }
+:root[data-theme="light"] .squares .q4 { background: #aeb6bc; }
+.picks, .quads { display: grid; grid-template-columns: 1fr 1fr; gap: .375rem; }
+.picks { margin-block-end: .625rem; }
+.picks button, .quad h3 { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .375rem .75rem; border: 0; border-radius: .75rem; background: var(--q); color: var(--on-q); font-size: .8125rem; font-weight: 400; line-height: 1.5; text-align: start; }
+.picks button { min-height: 3rem; }
+.picks button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
+.matrix h3 b, .picks b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.quad ul { padding-inline: .25rem; }
+.quad li { padding-block: .25rem .5rem; border-block-end: 1px solid var(--line); }
+.quad li:last-child { border: 0; }
+.quad .overdue { padding-inline: .5rem; font-size: .8rem; }
+.moves { display: flex; }
+.moves button { display: grid; place-items: center; width: 2.5rem; height: 2.25rem; padding: 0; border: 0; border-radius: .5rem; background: none; }
+.moves button::before { content: ''; width: .875rem; height: .875rem; border: 1px solid var(--edge); border-radius: 50%; background: var(--q); }
+.moves button[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--ink); }
+@media (max-width: 43.99rem) { .quads { display: block; } .quad:not(.on), .quad h3 { display: none; } }
+@media (min-width: 44rem) {
+  #sheet.big { width: min(100% - 2rem, 60rem); }
+  .picks { display: none; }
+  .quads { gap: .625rem; }
+  .quad li:not(.note) { display: flex; align-items: center; gap: .5rem; padding-block: .125rem; }
+  .quad .alert-row { flex: 1; min-width: 0; gap: .5rem; }
+  .moves button { width: 1.625rem; }
+  .quad { min-width: 0; padding: .375rem; border: 1px solid var(--line); border-radius: 1.125rem; }
+  .quad ul { height: calc((100dvh - 13.5rem) / 2); min-height: 9rem; max-height: 19rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+/* الهدف الذي وصلنا إليه من الجدول */
+.goal.found { outline: 3px solid var(--ink); outline-offset: 3px; }
 .corner svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 h3 { margin: 0; font-size: 1.05rem; line-height: 1.45; }
 .month-head { display: flex; align-items: center; gap: .25rem; }

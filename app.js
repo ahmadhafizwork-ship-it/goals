@@ -1,7 +1,7 @@
 import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
-  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog, monthWeeks,
+  todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog, monthWeeks, extended, matrix,
 } from './logic.js';
 
 const OWNER = 'أحمد حافظ';
@@ -190,6 +190,7 @@ function render() {
       h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ مشروع'),
       h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '＋ فرع')),
     calendarButton(),
+    projects.length > 0 && matrixButton(),
   );
   measure();
   if (asList) scrollTo(0, scrolled);
@@ -605,6 +606,33 @@ function goalRow({ goal, days }) {
       h('b', {}, dueText(days))));
 }
 
+// في التنبيهات تحت كل هدف: «تم» يرميه في السجل، والأرقام تمدد موعده. وبعدها يبقى السطر مكانه ومعه تراجع.
+function alertRow(item) {
+  const { goal } = item;
+  const li = goalRow(item);
+  const settle = (text, undo) => {
+    const before = [...li.childNodes];
+    const back = h('button', { type: 'button', class: 'btn small', 'aria-label': `تراجع: ${goal.title}`, 'data-key': `undo-${goal.id}`, onclick: () => {
+      undo();
+      li.replaceChildren(...before);
+      before[0].focus({ preventScroll: true });
+    } }, 'تراجع');
+    li.replaceChildren(h('div', { class: 'settled' }, h('span', {}, h('bdi', {}, goal.title), h('small', {}, text)), back));
+    back.focus({ preventScroll: true });
+  };
+  const longer = (n) => h('button', { type: 'button', class: 'btn small', dir: 'ltr', 'aria-label': `زيادة ${['يوم', 'يومين', '3 أيام'][n - 1]}: ${goal.title}`, 'data-key': `more${n}-${goal.id}`, onclick: () => {
+    const dueDate = extended(goal.dueDate, n);
+    store.updateGoal(goal.id, { dueDate });
+    settle(`صار موعده ${dateText(dueDate, { weekday: 'long' })}`, () => store.updateGoal(goal.id, { dueDate: goal.dueDate }));
+  } }, `+${n}`);
+  li.append(h('div', { class: 'quick' },
+    // الهدف الذي تحته أهداف ينتهي بانتهائها.
+    !goal.children.length && h('button', { type: 'button', class: 'btn small', 'aria-label': `تم: ${goal.title}`, 'data-key': `did-${goal.id}`,
+      onclick: () => settle('تم، وتلقاه في السجل 30 يومًا', throwAway(goal, true).undo) }, '✓ تم'),
+    h('small', {}, 'زيادة أيام'), longer(1), longer(2), longer(3)));
+  return li;
+}
+
 function renderAlerts(projects) {
   const { late, soon, later, empty } = alerts(projects, [...tree.nodes.values()]);
   if (!late.length && !soon.length && !later.length && !empty.length) return null;
@@ -619,8 +647,8 @@ function renderAlerts(projects) {
     more.textContent = farName(!far.hidden);
   } }, farName(false));
   return h('section', { class: 'alerts', 'aria-label': 'تنبيهات' },
-    group('late', 'أهداف متأخرة', late.map(goalRow)),
-    group('soon', 'موعدها قريب', soon.map(goalRow)),
+    group('late', 'أهداف متأخرة', late.map(alertRow)),
+    group('soon', 'موعدها قريب', soon.map(alertRow)),
     more, far,
     group('none', 'بدون أهداف', empty.map((p) => h('li', {},
       h('button', { class: 'chip', 'aria-label': `إضافة هدف في ${p.name}`, 'data-key': `alert-${p.id}`, onclick: () => openGoal({ projectId: p.id }) },
@@ -685,10 +713,89 @@ function openCalendar() {
     body);
 }
 
+/* ---------- جدول الأولويات ---------- */
+
+function matrixButton() {
+  return h('button', { class: 'corner four', title: 'جدول الأولويات', 'aria-label': 'جدول الأولويات', 'data-key': 'matrix', onclick: openMatrix },
+    h('span', { class: 'squares', 'aria-hidden': 'true' }, PRIORITIES.map((p) => h('i', { class: `q${p.id}` }))));
+}
+
+// أربع خانات بألوان الأولوية. على الجوال تظهر خانة واحدة، والمربعات الأربعة فوقها تختارها.
+function openMatrix() {
+  const read = () => matrix(state.projects, [...tree.nodes.values()]);
+  let chosen = (read().find((q) => q.goals.length) ?? PRIORITIES[0]).id;
+  const body = h('div', { class: 'matrix' });
+  const row = (goal) => {
+    const days = goal.dueDate && daysUntil(goal.dueDate);
+    return h('li', {},
+      h('button', { type: 'button', class: 'alert-row', title: 'اذهب إلى مكانه', 'data-key': `go-${goal.id}`, onclick: () => reveal(goal) },
+        h('span', {}, h('bdi', {}, goal.title), h('small', {}, h('bdi', {}, state.projects.find((p) => p.id === goal.projectId).name))),
+        goal.dueDate && h('b', { class: days < 0 ? 'overdue' : '' }, dueText(days))),
+      h('div', { class: 'moves', role: 'group', 'aria-label': `أولوية ${goal.title}` }, PRIORITIES.map((p) =>
+        h('button', { type: 'button', class: `q${p.id}`, title: p.name, 'aria-label': p.name, 'aria-pressed': String(p.id === goal.priority), 'data-key': `q${p.id}-${goal.id}`, onclick: () => {
+          if (p.id === goal.priority) return;
+          store.updateGoal(goal.id, { priority: p.id });
+          draw(`q${p.id}-${goal.id}`);
+        } }))));
+  };
+  const draw = (focusKey) => {
+    const scrolled = [...body.querySelectorAll('.quad ul')].map((ul) => ul.scrollTop);
+    const quads = read();
+    const pick = (q) => h('button', { type: 'button', class: `q${q.id}`, 'aria-pressed': String(q.id === chosen), 'data-key': `pick-${q.id}`, onclick: () => { chosen = q.id; draw(`pick-${q.id}`); } },
+      q.name, h('b', {}, String(q.goals.length)));
+    body.replaceChildren(
+      h('div', { class: 'picks', role: 'group', 'aria-label': 'الأولوية' }, quads.map(pick)),
+      h('div', { class: 'quads' }, quads.map((q) => h('section', { class: `quad${q.id === chosen ? ' on' : ''}`, 'aria-label': q.name },
+        h('h3', { class: `q${q.id}` }, q.name, h('b', {}, String(q.goals.length))),
+        h('ul', {}, q.goals.length ? q.goals.map(row) : h('li', { class: 'note' }, 'لا توجد أهداف هنا.'))))));
+    body.querySelectorAll('.quad ul').forEach((ul, i) => { ul.scrollTop = scrolled[i] ?? 0; });
+    if (!focusKey) return;
+    const target = body.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
+    // على الجوال قد ينتقل الهدف إلى خانة مخفية.
+    (target?.offsetParent ? target : body.querySelector(`[data-key="pick-${chosen}"]`)).focus({ preventScroll: true });
+  };
+  draw();
+  openSheet('جدول الأولويات', body);
+  sheet.classList.add('big');
+}
+
+// يفتح كل ما فوق الهدف، ثم يضعه في وسط الشاشة ويحيطه بخط لحظات.
+function reveal({ id }) {
+  sheet.close();
+  const goal = tree.nodes.get(id);
+  if (!goal) return;
+  const project = state.projects.find((p) => p.id === goal.projectId);
+  const above = new Set([project.id, `b-${branchOf(project)}`]);
+  for (let up = tree.nodes.get(goal.parentId); up && !above.has(up.id); up = tree.nodes.get(up.parentId)) above.add(up.id);
+  above.forEach((key) => closed.delete(key));
+  saveClosed();
+  render();
+  root.getAnimations({ subtree: true }).forEach((a) => a.finish());
+  const button = root.querySelector(`[data-key="g-${CSS.escape(id)}"]`);
+  const card = button.closest('.goal');
+  button.focus({ preventScroll: true });
+  if (asList) card.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+  else {
+    const r = card.getBoundingClientRect();
+    const [x, y] = [(r.left + r.width / 2 - shown.x) / shown.scale, (r.top + r.height / 2 - shown.y) / shown.scale];
+    const area = free();
+    scale = Math.max(scale, 1);
+    at = { x: innerWidth / 2 - x * scale, y: area.top + area.height / 2 - y * scale };
+    view = 'free';
+    place(true);
+  }
+  card.classList.add('found');
+  setTimeout(() => card.classList.remove('found'), 2600);
+}
+
 function toggleBranch(key) {
   if (closed.has(key)) closed.delete(key); else closed.add(key);
-  try { localStorage.setItem('goals.closed', JSON.stringify([...closed])); } catch { /* التخزين غير متاح */ }
+  saveClosed();
   render();
+}
+
+function saveClosed() {
+  try { localStorage.setItem('goals.closed', JSON.stringify([...closed])); } catch { /* التخزين غير متاح */ }
 }
 
 function renderBranch(branch, projects) {
@@ -759,14 +866,19 @@ function renderGoal(goal, project) {
 
 // يرمي الهدف المنجز وما تحته بضغطة واحدة، ومعه تراجع.
 function trash(goal) {
+  const { count, undo } = throwAway(goal);
+  toast(count > 1 ? `رُمي الهدف وما تحته، وعددها ${count}. تلقاها في السجل.` : 'رُمي الهدف. تلقاه في السجل 30 يومًا.', 'تراجع', undo);
+}
+
+function throwAway(goal, finish = false) {
   const node = tree.nodes.get(goal.id);
   const parent = tree.nodes.get(goal.parentId);
   const last = parent?.children.length === 1 && parent.children[0] === node;
   const ids = [goal.id, ...descendants(node).map((g) => g.id)];
   const touched = new Set(last ? [...ids, parent.id] : ids);
   const before = state.goals.filter((g) => touched.has(g.id)).map((g) => ({ ...g }));
-  store.trashGoals(ids, state.projects.find((p) => p.id === goal.projectId).name, last ? parent.id : null);
-  toast(ids.length > 1 ? `رُمي الهدف وما تحته، وعددها ${ids.length}. تلقاها في السجل.` : 'رُمي الهدف. تلقاه في السجل 30 يومًا.', 'تراجع', () => store.putBackGoals(before));
+  store.trashGoals(ids, state.projects.find((p) => p.id === goal.projectId).name, last ? parent.id : null, finish);
+  return { count: ids.length, undo: () => store.putBackGoals(before) };
 }
 
 function openLog() {
@@ -823,6 +935,7 @@ function tick() {
 /* ---------- النماذج ---------- */
 
 function openSheet(title, ...content) {
+  sheet.classList.remove('big');
   sheet.replaceChildren(
     h('div', { class: 'sheet-head' }, h('h2', {}, title),
       h('button', { type: 'button', class: 'close', title: 'إغلاق', 'aria-label': 'إغلاق', onclick: () => sheet.close() }, '✕')),

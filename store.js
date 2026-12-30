@@ -149,13 +149,20 @@ export function toggleGoal(goal) {
   commit([{ type: 'update', in: 'goals', id: goal.id, data: { done: !goal.done, doneAt: goal.done ? null : now, updatedAt: now } }]);
 }
 
+// تعديل سريع لهدف واحد. نغيّره في الذاكرة أيضًا حتى يظهر فورًا.
+export function updateGoal(id, change) {
+  const data = { ...change, updatedAt: Date.now() };
+  state.goals = state.goals.map((g) => (g.id === id ? { ...g, ...data } : g));
+  commit([{ type: 'update', in: 'goals', id, data }]);
+}
+
 export const deleteGoals = (ids) => commit(ids.map((id) => ({ type: 'delete', in: 'goals', id })));
 
-// يرمي أهدافًا منجزة إلى السجل: تبقى محفوظة وعليها وقت الرمي. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.
-export function trashGoals(ids, projectName, finished) {
+// يرمي أهدافًا منجزة إلى السجل: تبقى محفوظة وعليها وقت الرمي. finish ينهيها مع الرمي. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.
+export function trashGoals(ids, projectName, finished, finish = false) {
   const now = Date.now();
   commit([
-    ...ids.map((id) => ({ type: 'update', in: 'goals', id, data: { trashedAt: now, trashId: ids[0], projectName } })),
+    ...ids.map((id) => ({ type: 'update', in: 'goals', id, data: { ...(finish && { done: true, doneAt: now }), trashedAt: now, trashId: ids[0], projectName } })),
     ...(finished ? [{ type: 'update', in: 'goals', id: finished, data: { done: true, doneAt: now, updatedAt: now } }] : []),
   ]);
 }

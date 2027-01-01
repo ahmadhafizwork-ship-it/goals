@@ -140,8 +140,11 @@ export function saveGoal(goal, below = []) {
         .map((g) => ({ type: 'update', in: 'goals', id: g.id, data: { projectId, section, updatedAt: now } })),
     ]);
   } else {
-    commit([{ type: 'set', in: 'goals', id: newId(), data: { ...strip(goal), done: false, doneAt: null, createdAt: now, updatedAt: now } }]);
+    const id = newId();
+    commit([{ type: 'set', in: 'goals', id, data: { ...strip(goal), done: false, doneAt: null, createdAt: now, updatedAt: now } }]);
+    return id;
   }
+  return goal.id;
 }
 
 export function toggleGoal(goal) {

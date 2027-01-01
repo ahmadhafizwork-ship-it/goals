@@ -52,6 +52,16 @@ function bin() {
   return el;
 }
 
+function icon(paths) {
+  const el = h('span', { class: 'sign', 'aria-hidden': 'true' });
+  el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${paths}"/></svg>`;
+  return el;
+}
+const HOUSE = 'M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-5.5h4V20';
+const CLOCK = 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM12 7.5V12l3 2';
+const TREE = 'M9 3.5h6v5H9zM3.5 15.5h6v5h-6zM14.5 15.5h6v5h-6zM12 8.5V12M6.5 15.5V12h11v3.5';
+const DATES = 'M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01';
+
 const dateText = (key, more) => new Date(`${key}T00:00`).toLocaleDateString('ar-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', ...more });
 
 let toastTimer;
@@ -152,7 +162,7 @@ const kindOf = (branchId) => (branchId === MAIN_BRANCH.id ? 'مشروع' : 'قس
 function render() {
   if (!state) return;
   if (lift) { redraw = true; return; } // لا نعيد الرسم والمربع في يد المستخدم
-  if (!state.user) return showLogin();
+  if (!state.user) { quick = null; return showLogin(); }
   if (state.denied) return showDenied();
   if (!state.ready) { root.replaceChildren(h('p', { class: 'loading' }, 'جارٍ تحميل أهدافك…')); return; }
 
@@ -160,21 +170,17 @@ function render() {
   tree = buildTree(state.goals);
   const branches = allBranches();
   const projects = allProjects();
-  const [kind, label] = statusInfo();
+  if (atHome) return renderHome(projects, focusKey);
   const rows = branches.map((b) => renderBranch(b, projects.filter((p) => branchOf(p) === b.id)));
   const layout = (list, name) => h('button', { 'aria-pressed': String(asList === list), 'data-key': list ? 'as-list' : 'as-tree', onclick: () => setLayout(list) }, name);
   const layouts = h('div', { class: 'layout', role: 'group', 'aria-label': 'شكل العرض' }, layout(false, 'شجرة'), layout(true, 'قائمة'));
   const scrolled = scrollY;
-  const status = h('span', { class: `status ${kind}`, role: 'status' }, label);
   const was = snapshot();
 
   root.replaceChildren(
     h('header', { class: 'top' },
       layouts,
-      status,
-      h('button', { class: 'switch', role: 'switch', title: 'الوضع الليلي', 'aria-label': 'الوضع الليلي', 'aria-checked': String(!isLight()), 'data-key': 'theme', onclick: toggleTheme },
-        h('span', { class: 'track' }, h('span', { class: 'knob' }, h('span', { class: 'sun' }, '☀️'), h('span', { class: 'moon' }, '🌙')))),
-      h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
+      ...controls(),
       h('div', { class: 'under' },
         !asList && h('div', { class: 'zoom', role: 'group', 'aria-label': 'حجم الشجرة' },
           h('button', { class: 'icon', 'aria-label': 'تكبير الشجرة', 'data-key': 'zoom-in', onclick: () => zoomStep(1.3) }, '＋'),
@@ -186,16 +192,235 @@ function render() {
       ? h('main', { class: 'list' }, h('h1', {}, OWNER), h('ul', {}, rows))
       : h('main', { class: 'canvas' }, h('div', { class: 'tree' }, h('h1', { class: 'node owner' }, OWNER), h('ul', { class: 'row' }, rows))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
-      projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: () => openGoal({}) }, '＋ هدف'),
+      projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: openSteps }, '＋ هدف'),
       h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ مشروع'),
       h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '＋ فرع')),
     calendarButton(),
     projects.length > 0 && matrixButton(),
+    h('button', { class: 'corner house', title: 'الواجهة', 'aria-label': 'الواجهة', 'data-key': 'to-home', onclick: showHome }, icon(HOUSE)),
   );
   measure();
   if (asList) scrollTo(0, scrolled);
   flow(was);
   if (focusKey) root.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+}
+
+// الحالة والوضع الليلي والإعدادات، في شريط الواجهة وشريط اللوحة.
+function controls() {
+  const [kind, label] = statusInfo();
+  return [
+    h('span', { class: `status ${kind}`, role: 'status' }, label),
+    h('button', { class: 'switch', role: 'switch', title: 'الوضع الليلي', 'aria-label': 'الوضع الليلي', 'aria-checked': String(!isLight()), 'data-key': 'theme', onclick: toggleTheme },
+      h('span', { class: 'track' }, h('span', { class: 'knob' }, h('span', { class: 'sun' }, '☀️'), h('span', { class: 'moon' }, '🌙')))),
+    h('button', { class: 'icon', title: 'الإعدادات', 'aria-label': 'الإعدادات', 'data-key': 'menu', onclick: openMenu }, '⋯'),
+  ];
+}
+
+/* ---------- الواجهة ---------- */
+
+// أول شاشة عند الدخول: إضافة هدف خطوة خطوة، ومربعات لباقي الشاشات. وزر الرجوع في الجوال يرجع من اللوحة إليها.
+let atHome = true;
+let quick = null; // خانة الإضافة في الواجهة. تبقى نفسها مع كل رسم، حتى لا يضيع المكتوب
+try {
+  // تحديث النسخة يعيد فتح الصفحة، فنبقى حيث كنا. وأي دخول غيره يبدأ من الواجهة.
+  if (history.state?.board && sessionStorage.getItem('goals.stay')) atHome = false;
+  else if (history.state?.board) history.replaceState(null, '');
+  sessionStorage.removeItem('goals.stay');
+} catch { /* التخزين غير متاح */ }
+
+function showBoard() {
+  if (!atHome) return;
+  atHome = false;
+  moved = false;
+  history.pushState({ board: true }, '');
+  render();
+  scrollTo(0, 0);
+}
+
+function showHome() {
+  if (history.state?.board) return history.back();
+  atHome = true;
+  render();
+}
+
+addEventListener('popstate', () => {
+  const home = !history.state?.board;
+  if (home === atHome) return;
+  atHome = home;
+  moved = false;
+  if (!hasForm()) sheet.close();
+  render();
+  scrollTo(0, 0);
+});
+
+function renderHome(projects, focusKey) {
+  const today = todayKey();
+  const first = !part('home');
+  if (first) {
+    root.replaceChildren(h('header', { class: 'top' }), h('main', { class: 'home' },
+      h('div', { class: 'hello' }, h('h1', {}, OWNER), h('p')), h('div', { class: 'adder' }), h('nav', { class: 'tiles', 'aria-label': 'الشاشات' })));
+    if (!calm()) part('home').animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME, easing: EASE });
+  }
+  part('home').dataset.day = today;
+  part('top').replaceChildren(...controls());
+  part('hello').lastChild.textContent = dateText(today, { weekday: 'long' });
+
+  const adder = part('adder');
+  if (!projects.length) {
+    quick = null;
+    adder.replaceChildren(h('button', { class: 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ أضف أول مشروع'));
+  } else {
+    quick ??= composer();
+    if (quick.form.parentElement !== adder) adder.replaceChildren(quick.form);
+    quick.refresh();
+  }
+
+  const nodes = [...tree.nodes.values()];
+  const { late, soon, later } = alerts(projects, nodes);
+  const all = progress(tree.roots.filter((g) => projects.some((p) => p.id === g.projectId)));
+  const now = soon.filter((x) => x.days === 0).length;
+  const tile = (key, sign, name, info, onclick) => h('button', { class: 'tile', 'data-key': key, onclick }, sign, h('span', { class: 'name' }, name), h('span', { class: 'info' }, info));
+  part('tiles').replaceChildren(
+    tile('to-board', icon(TREE), 'الرئيسية', all.total ? `${all.percent}%، ${all.done} من ${all.total}` : 'لا توجد أهداف', showBoard),
+    tile('home-near', icon(CLOCK), 'قرب موعدها', late.length || soon.length
+      ? [late.length > 0 && h('b', { class: 'late' }, `متأخرة: ${late.length}`), soon.length > 0 && h('b', { class: 'soon' }, `قريبة: ${soon.length}`)]
+      : later.length ? `مواعيد أبعد: ${later.length}` : 'لا توجد مواعيد',
+    () => openSheet('قرب موعدها', renderAlerts(allProjects()) ?? h('p', { class: 'note' }, 'لا توجد مواعيد.'))),
+    tile('home-matrix', h('span', { class: 'sign' }, h('span', { class: 'squares', 'aria-hidden': 'true' }, PRIORITIES.map((p) => h('i', { class: `q${p.id}` })))), 'جدول الأولويات',
+      matrix(projects, nodes).map((q) => h('b', { class: `q${q.id}`, role: 'img', 'aria-label': `${q.name}: ${q.goals.length}` }, String(q.goals.length))), openMatrix),
+    tile('home-calendar', icon(DATES), 'التقويم', now ? `مواعيد اليوم: ${now}` : 'لا مواعيد اليوم', openCalendar),
+  );
+  if (focusKey) part('home').parentElement.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+  else if (first && projects.length && matchMedia('(pointer: fine)').matches) quick.focus(); // في الجوال لا نفتح لوحة المفاتيح وحدها
+}
+
+/* ---------- إضافة هدف خطوة خطوة ---------- */
+
+const WHEN = [{ id: 'none', name: 'بدون موعد' }, { id: 0, name: 'اليوم' }, { id: 1, name: 'بكرة' }, { id: 3, name: '3 أيام' }, { id: 7, name: 'أسبوع' }, { id: 'date', name: 'تاريخ' }];
+
+// يكتب الهدف، فيظهر تحته سؤال واحد كل مرة: الفرع، ثم المشروع، ثم ما تحته إن وُجد، ثم الأولوية والموعد.
+function composer(done = () => {}) {
+  let branch;
+  let project;
+  let above; // الأهداف المختارة تحت المشروع، من الأعلى
+  let settled; // اختار «هنا مباشرة»
+  let mark; // ما رُسم آخر مرة
+  const reset = () => { branch = null; project = null; above = []; settled = false; };
+  reset();
+
+  const title = h('textarea', { name: 'title', rows: 1, maxlength: 300, placeholder: 'هدف جديد…', 'aria-label': 'الهدف الجديد', enterkeyhint: 'next', 'data-key': 'new-title' });
+  const steps = h('div', { class: 'steps' });
+  const due = h('input', { type: 'date', name: 'dueDate', 'aria-label': 'التاريخ' });
+  const last = h('div', { class: 'last' });
+  const drawLast = () => {
+    const when = choices('الموعد', 'when', WHEN, 'none', 'dates');
+    const pick = () => when.querySelector('input:checked').value;
+    const field = h('label', { class: 'field' }, 'التاريخ', due);
+    const show = () => { field.hidden = due.disabled = pick() !== 'date'; due.required = pick() === 'date'; };
+    due.value = '';
+    when.addEventListener('change', () => { show(); if (pick() === 'date') due.focus({ preventScroll: true }); });
+    show();
+    last.replaceChildren(
+      choices('الأولوية', 'priority', PRIORITIES.map((p) => ({ id: p.id, name: `${p.icon} ${p.name}` })), 2, 'wide'), when, field,
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', 'data-key': 'new-save' }, 'إضافة الهدف'),
+        h('button', { type: 'button', class: 'btn', 'data-key': 'new-more', onclick: () => openGoal({ ...read(), title: title.value.trim() }, clear) }, 'خيارات أكثر')));
+  };
+  const read = () => {
+    const when = form.querySelector('[name=when]:checked')?.value ?? 'none';
+    const parent = above.at(-1);
+    return {
+      projectId: project, parentId: parent ?? null, title: title.value.trim(),
+      section: parent ? tree.nodes.get(parent).section : state.projects.find((p) => p.id === project)?.sections[0].id,
+      priority: Number(form.querySelector('[name=priority]:checked')?.value ?? 2), impact: 2,
+      dueDate: when === 'none' ? null : when === 'date' ? due.value || null : dayAfter(Number(when)), hideDate: false,
+    };
+  };
+
+  const own = (id) => allProjects().filter((p) => branchOf(p) === id);
+  const folders = (list) => list.filter((g) => g.children.length && !g.done);
+  // الخطوة الحالية وخياراتها. ما له خيار واحد نختاره عنه.
+  const ask = () => {
+    const branches = allBranches().filter((b) => own(b.id).length);
+    if (!branches.some((b) => b.id === branch)) { reset(); if (branches.length === 1) branch = branches[0].id; }
+    if (!branch) return { text: 'في أي فرع؟', key: 'b', options: branches.map((b) => ({ id: b.id, name: b.name, color: '#1f7a5c', pick: () => { branch = b.id; } })) };
+    const projects = own(branch);
+    if (!projects.some((p) => p.id === project)) { project = projects.length === 1 ? projects[0].id : null; above = []; settled = false; }
+    if (!project) return { text: `أي ${kindOf(branch)}؟`, key: 'p', options: projects.map((p) => ({ id: p.id, name: p.name, color: p.color, pick: () => { project = p.id; } })) };
+    const lost = above.findIndex((id) => tree.nodes.get(id)?.projectId !== project);
+    if (lost >= 0) { above = above.slice(0, lost); settled = false; }
+    const inside = folders(above.length ? tree.nodes.get(above.at(-1)).children : tree.roots.filter((g) => g.projectId === project));
+    if (settled || !inside.length) return null;
+    const { color } = projects.find((p) => p.id === project);
+    return { text: 'تحت أي فرع منه؟', key: 'g', options: [{ id: 'here', name: 'هنا مباشرة', color, pick: () => { settled = true; } }, ...inside.map((g) => ({ id: g.id, name: g.title, color, pick: () => { above.push(g.id); } }))] };
+  };
+  // المسار المختار. الضغط على أي جزء منه يرجع لخطوته.
+  const trail = () => {
+    const project0 = state.projects.find((p) => p.id === project);
+    const back = (run) => () => { run(); settled = false; draw(true); };
+    const list = [];
+    if (branch && allBranches().filter((b) => own(b.id).length).length > 1) list.push([allBranches().find((b) => b.id === branch).name, '#1f7a5c', back(reset)]);
+    if (project0) list.push([project0.name, project0.color, back(() => { project = null; above = []; if (own(branch).length === 1) reset(); })]);
+    above.forEach((id, i) => list.push([tree.nodes.get(id).title, project0.color, back(() => { above = above.slice(0, i); })]));
+    return list;
+  };
+  const pill = (name, color, key, onclick) => h('button', { type: 'button', class: 'pill spot d0', style: { '--c': color }, 'data-key': key, onclick }, h('bdi', {}, name));
+
+  let wasLast = false;
+  const draw = (move) => {
+    const from = steps.offsetHeight;
+    const written = Boolean(title.value.trim());
+    const step = ask();
+    const path = trail();
+    form.classList.toggle('open', written);
+    if (!written) { steps.replaceChildren(); wasLast = false; } else {
+      if (!step && !wasLast) drawLast();
+      wasLast = !step;
+      steps.replaceChildren(...[
+        path.length > 0 && h('div', { class: 'trail', role: 'group', 'aria-label': 'المكان، اضغط لتغييره' }, path.map(([name, color, run], i) => pill(name, color, `trail-${i}`, run))),
+        step ? h('div', { class: 'step', role: 'group', 'aria-label': step.text }, h('p', {}, step.text),
+          h('div', { class: 'pills' }, step.options.map((o) => pill(o.name, o.color, `new-${step.key}-${o.id}`, () => { o.pick(); draw(true); })))) : last,
+      ].filter(Boolean));
+    }
+    mark = signature();
+    const to = steps.offsetHeight;
+    if (!calm() && steps.isConnected && Math.abs(from - to) > 1) steps.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: TIME, easing: EASE });
+    if (move && written) next();
+  };
+  // ينقل التركيز إلى السؤال الجديد، فتنزل لوحة مفاتيح الجوال ويظهر السؤال كاملًا.
+  const next = () => {
+    steps.querySelector('.step .pill, .last input:checked')?.focus({ preventScroll: true });
+    (steps.querySelector('.last .actions') ?? steps).scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+  };
+  const signature = () => JSON.stringify([allBranches().map((b) => [b.id, b.name]), allProjects().map((p) => [p.id, p.name, p.color, p.branch]), [...tree.nodes.values()].filter((g) => g.children.length).map((g) => [g.id, g.title, g.done, g.parentId, g.projectId])]);
+
+  const clear = () => { title.value = ''; reset(); draw(); };
+  const form = h('form', { class: 'compose', onsubmit: (event) => {
+    event.preventDefault();
+    if (!title.value.trim() || ask()) return;
+    const goal = read();
+    const id = store.saveGoal(goal);
+    const place = trail().at(-1)?.[0] ?? state.projects.find((p) => p.id === goal.projectId).name;
+    clear();
+    done();
+    if (matchMedia('(pointer: fine)').matches && atHome) title.focus({ preventScroll: true });
+    toast(`انضاف الهدف في «${place}».`, 'شوفه', () => reveal({ id }));
+  } },
+    h('label', { class: 'write' }, h('span', { class: 'plus', 'aria-hidden': 'true' }, '＋'), title), steps);
+
+  title.addEventListener('input', () => { if (Boolean(title.value.trim()) !== form.classList.contains('open')) draw(); });
+  title.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    if (title.value.trim()) next();
+  });
+  return { form, clear, focus: () => title.focus({ preventScroll: true }), written: () => Boolean(title.value.trim()), refresh: () => { if (mark !== signature()) draw(); } };
+}
+
+// نفس الخطوات من زر «＋ هدف» العائم.
+function openSteps() {
+  const steps = composer(() => sheet.close());
+  openSheet('هدف جديد', steps.form, h('button', { type: 'button', class: 'btn small full', 'data-key': 'new-full', onclick: () => openGoal({}) }, 'النموذج الكامل'));
+  steps.focus();
 }
 
 /* ---------- الحركة ---------- */
@@ -671,9 +896,7 @@ function renderAlerts(projects) {
 const WEEK = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 function calendarButton() {
-  const el = h('button', { class: 'corner', title: 'التقويم', 'aria-label': 'التقويم', 'data-key': 'calendar', onclick: openCalendar });
-  el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></svg>';
-  return el;
+  return h('button', { class: 'corner', title: 'التقويم', 'aria-label': 'التقويم', 'data-key': 'calendar', onclick: openCalendar }, icon(DATES));
 }
 
 // جدول الشهر: على كل يوم فيه موعد نقاط بألوان مشاريعه، وتحته أهداف الشهر أو اليوم المختار.
@@ -775,6 +998,7 @@ function reveal({ id }) {
   sheet.close();
   const goal = tree.nodes.get(id);
   if (!goal) return;
+  showBoard();
   const project = state.projects.find((p) => p.id === goal.projectId);
   const above = new Set([project.id, `b-${branchOf(project)}`]);
   for (let up = tree.nodes.get(goal.parentId); up && !above.has(up.id); up = tree.nodes.get(up.parentId)) above.add(up.id);
@@ -941,7 +1165,7 @@ function tick() {
     const text = leftText(left);
     if (box.lastChild.textContent !== text) box.lastChild.textContent = text;
   }
-  if (over) render();
+  if (over || (part('home') && part('home').dataset.day !== todayKey())) render();
 }
 
 /* ---------- النماذج ---------- */
@@ -1000,7 +1224,7 @@ function places(projects, banned, start) {
   return { box: h('fieldset', { class: 'places' }, h('legend', {}, 'المكان'), now, list), value: () => checked().value };
 }
 
-function openGoal(goal) {
+function openGoal(goal, saved = () => {}) {
   const editing = Boolean(goal.id);
   const node = editing ? tree.nodes.get(goal.id) : null;
   const below = node ? descendants(node) : [];
@@ -1080,6 +1304,7 @@ function openGoal(goal) {
       priority: Number(data.get('priority')), impact: Number(data.get('impact')), dueDate, hideDate: Boolean(dueDate) && data.has('hideDate'),
       ...(editing && (projectId !== goal.projectId || (parentId || null) !== (goal.parentId || null)) && { pos: null }), // مكان جديد، فيرجع للترتيب
     }, below);
+    saved();
     sheet.close();
   } },
     h('label', { class: 'field' }, 'الهدف', title),
@@ -1240,7 +1465,8 @@ if ('serviceWorker' in navigator) {
   const workers = navigator.serviceWorker;
   let installed = Boolean(workers.controller); // أول تثبيت لا يحتاج إعادة فتح
   const reload = () => {
-    if (sheet.open || confirmBox.open || pointers.size) return setTimeout(reload, 1000);
+    if (sheet.open || confirmBox.open || pointers.size || quick?.written()) return setTimeout(reload, 1000);
+    try { sessionStorage.setItem('goals.stay', '1'); } catch { /* التخزين غير متاح */ }
     location.reload();
   };
   workers.addEventListener('controllerchange', () => { if (installed) reload(); installed = true; });

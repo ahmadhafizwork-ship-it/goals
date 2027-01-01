@@ -296,6 +296,53 @@ h3 { margin: 0; font-size: 1.05rem; line-height: 1.45; }
 .dots { position: absolute; inset-inline: 0; bottom: .375rem; display: flex; justify-content: center; gap: 3px; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
 
+/* الواجهة: أول شاشة. خانة الإضافة فوق، وتحتها مربعات زجاج مثل الأزرار العائمة */
+.home { display: grid; gap: 1.25rem; max-width: 38rem; margin-inline: auto; padding-block: calc(clamp(4.5rem, 13vh, 8rem) + env(safe-area-inset-top)) 2rem; }
+.hello { text-align: center; }
+.hello p { color: var(--soft); font-size: .9rem; }
+.adder > .btn { width: 100%; }
+.compose, .tile { border: 1px solid var(--edge); background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); box-shadow: 0 6px 20px var(--shade), inset 0 1px 0 var(--edge); }
+.compose { gap: 0; padding: .75rem; border-radius: 1.75rem; font-size: .875rem; }
+.write { display: flex; align-items: center; gap: .75rem; cursor: text; }
+.plus { flex: none; align-self: start; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: var(--fill); color: var(--on-main); font-size: 1.5rem; line-height: 1; }
+.write textarea { flex: 1; min-width: 0; min-height: 3rem !important; max-height: 10rem; padding: .625rem 0; border: 0; background: none; font-size: 1.125rem; }
+.write textarea:focus-visible { outline: none; }
+.compose:has(textarea:focus-visible) { border-color: var(--main); }
+.compose p { color: var(--soft); font-size: .8125rem; }
+.trail, .step, .last { margin-block-start: .75rem; }
+.trail, .pills { display: flex; flex-wrap: wrap; gap: .375rem; }
+.step, .last { display: grid; gap: .5rem; transition: opacity .28s var(--ease), transform .28s var(--ease); }
+@starting-style { .step, .last { opacity: 0; transform: translateY(-.5rem); } }
+button.pill.spot { width: auto; max-width: 100%; min-height: 2.75rem; padding-inline: 1rem; border-radius: 99px; font-size: .875rem; }
+button.pill.spot::after { display: none; }
+.trail { align-items: center; }
+.trail button.pill.spot { min-height: 2.25rem; padding-inline: .75rem; font-size: .75rem; opacity: .85; }
+.trail .pill bdi { -webkit-line-clamp: 1; }
+.trail button.pill.spot:not(:last-child)::after { content: '‹'; display: block; width: auto; height: auto; margin: 0; border: 0; transform: none; }
+.last > :is(.choices, .field) { padding: .5rem .875rem; border-radius: 1.125rem; background: var(--cell); }
+.choices.dates { justify-content: flex-start; row-gap: .25rem; }
+.choices.dates legend { flex-basis: 100%; }
+.compose .actions { position: static; }
+.compose .actions .btn { border-radius: 99px; }
+#sheet .compose { padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.full { width: 100%; margin-block-start: .75rem; }
+.compose:has(.last) + .full { display: none; }
+.top > .status:first-child:not(.wait) { padding-inline-start: .875rem; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.tile { display: grid; justify-items: start; align-content: start; gap: .25rem; min-height: 8rem; padding: 1rem; border-radius: 1.5rem; text-align: start; transition: background-color .22s; }
+.tile .name { font-weight: 500; }
+.tile .info { display: flex; flex-wrap: wrap; gap: .25rem; color: var(--soft); font-size: .8125rem; }
+.info b { min-width: 1.75rem; padding: .0625rem .5rem; border-radius: 99px; color: var(--ink); font-size: .75rem; font-weight: 400; text-align: center; font-variant-numeric: tabular-nums; }
+.info :is(.q1, .q2, .q3, .q4) { background: var(--q); color: var(--on-q); }
+.sign { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; }
+.sign svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tile .sign { margin-block-end: .5rem; color: var(--main); }
+.tile .squares { width: 1.375rem; height: 1.375rem; }
+@media (hover: hover) { .tile:hover { background-color: color-mix(in srgb, var(--ink) 8%, var(--card)); } }
+/* زر الرجوع للواجهة في اللوحة: الزاوية المقابلة للتقويم، وفوق الشريط في الجوال */
+.house { inset-inline: .75rem auto; }
+@media (max-width: 30rem) { .house { bottom: calc(3.625rem + env(safe-area-inset-bottom)); } }
+
 /* النوافذ: زجاج عائم بعيد عن أطراف الشاشة، وكل خانة في بطاقة هادئة */
 dialog { border: 1px solid var(--edge); padding: 1rem; background: var(--sheet); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 16px 48px var(--shade), inset 0 1px 0 var(--edge); color: var(--ink); width: min(100% - 1rem, 30rem); max-width: none; font-size: .875rem; }
 dialog:focus-visible { outline: none; }

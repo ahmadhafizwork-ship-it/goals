@@ -140,11 +140,22 @@ export function saveGoal(goal, below = []) {
         .map((g) => ({ type: 'update', in: 'goals', id: g.id, data: { projectId, section, updatedAt: now } })),
     ]);
   } else {
-    const id = newId();
-    commit([{ type: 'set', in: 'goals', id, data: { ...strip(goal), done: false, doneAt: null, createdAt: now, updatedAt: now } }]);
-    return id;
+    commit([{ type: 'set', in: 'goals', id: newId(), data: { ...strip(goal), done: false, doneAt: null, createdAt: now, updatedAt: now } }]);
   }
-  return goal.id;
+}
+
+// هدف جديد ومعه ما أضافه في الطريق من فرع أو مشروع أو هدف فوقه، في دفعة واحدة.
+export function saveNew(goal, { branches, projects, goals }) {
+  const now = Date.now();
+  const id = newId();
+  const times = { createdAt: now, updatedAt: now };
+  const set = (name, item, more) => ({ type: 'set', in: name, id: item.id, data: { ...strip(item), ...more, ...times } });
+  commit([
+    ...branches.map((b) => set('branches', b, { order: now })),
+    ...projects.map((p) => set('projects', p, { order: now })),
+    ...[...goals, { ...goal, id }].map((g) => set('goals', g, { done: false, doneAt: null })),
+  ]);
+  return id;
 }
 
 export function toggleGoal(goal) {

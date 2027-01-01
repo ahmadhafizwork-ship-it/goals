@@ -299,19 +299,28 @@ function renderHome(projects, focusKey) {
 const WHEN = [{ id: 'none', name: 'بدون موعد' }, { id: 0, name: 'اليوم' }, { id: 1, name: 'بكرة' }, { id: 3, name: '3 أيام' }, { id: 7, name: 'أسبوع' }, { id: 'date', name: 'تاريخ' }];
 
 // يكتب الهدف، فيظهر تحته سؤال واحد كل مرة: الفرع، ثم المشروع، ثم ما تحته إن وُجد، ثم الأولوية والموعد.
+// وفي كل خطوة يقدر يضيف الناقص باسمه. الجديد لا يُحفظ إلا مع الهدف، فلا يبقى فرع فارغ إذا تراجع.
 function composer(done = () => {}) {
   let branch;
   let project;
   let above; // الأهداف المختارة تحت المشروع، من الأعلى
   let settled; // اختار «هنا مباشرة»
   let mark; // ما رُسم آخر مرة
-  const reset = () => { branch = null; project = null; above = []; settled = false; };
+  let adding; // نوع الجديد الذي يكتب اسمه الآن: b فرع، p مشروع، g تحت المشروع
+  let made = { branches: [], projects: [], goals: [] }; // الجديد الذي لم يُحفظ بعد
+  const reset = () => { branch = null; project = null; above = []; settled = false; adding = null; };
   reset();
+  const branchList = () => [...allBranches(), ...made.branches];
+  const projectList = () => [...allProjects(), ...made.projects];
+  const nodeOf = (id) => tree.nodes.get(id) ?? made.goals.find((g) => g.id === id);
+  const used = () => ({ branches: made.branches.filter((b) => b.id === branch), projects: made.projects.filter((p) => p.id === project), goals: made.goals.filter((g) => above.includes(g.id)) });
+  const fresh = () => Object.values(used()).some((list) => list.length);
 
   const title = h('textarea', { name: 'title', rows: 1, maxlength: 300, placeholder: 'هدف جديد…', 'aria-label': 'الهدف الجديد', enterkeyhint: 'next', 'data-key': 'new-title' });
   const steps = h('div', { class: 'steps' });
   const due = h('input', { type: 'date', name: 'dueDate', 'aria-label': 'التاريخ' });
   const last = h('div', { class: 'last' });
+  const more = h('button', { type: 'button', class: 'btn', 'data-key': 'new-more', onclick: () => openGoal({ ...read(), title: title.value.trim() }, clear) }, 'خيارات أكثر');
   const drawLast = () => {
     const when = choices('الموعد', 'when', WHEN, 'none', 'dates');
     const pick = () => when.querySelector('input:checked').value;
@@ -322,53 +331,96 @@ function composer(done = () => {}) {
     show();
     last.replaceChildren(
       choices('الأولوية', 'priority', PRIORITIES.map((p) => ({ id: p.id, name: `${p.icon} ${p.name}` })), 2, 'wide'), when, field,
-      h('div', { class: 'actions' }, h('button', { class: 'btn primary', 'data-key': 'new-save' }, 'إضافة الهدف'),
-        h('button', { type: 'button', class: 'btn', 'data-key': 'new-more', onclick: () => openGoal({ ...read(), title: title.value.trim() }, clear) }, 'خيارات أكثر')));
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', 'data-key': 'new-save' }, 'إضافة الهدف'), more));
   };
   const read = () => {
     const when = form.querySelector('[name=when]:checked')?.value ?? 'none';
     const parent = above.at(-1);
     return {
       projectId: project, parentId: parent ?? null, title: title.value.trim(),
-      section: parent ? tree.nodes.get(parent).section : state.projects.find((p) => p.id === project)?.sections[0].id,
+      section: parent ? nodeOf(parent).section : projectList().find((p) => p.id === project).sections[0].id,
       priority: Number(form.querySelector('[name=priority]:checked')?.value ?? 2), impact: 2,
       dueDate: when === 'none' ? null : when === 'date' ? due.value || null : dayAfter(Number(when)), hideDate: false,
     };
   };
 
-  const own = (id) => allProjects().filter((p) => branchOf(p) === id);
-  const folders = (list) => list.filter((g) => g.children.length && !g.done);
-  // الخطوة الحالية وخياراتها. ما له خيار واحد نختاره عنه.
+  const own = (id) => projectList().filter((p) => (made.projects.includes(p) ? p.branch : branchOf(p)) === id);
+  const inside = () => {
+    const up = above.at(-1);
+    const list = up ? tree.nodes.get(up)?.children ?? [] : tree.roots.filter((g) => g.projectId === project);
+    return [...list.filter((g) => g.children.length && !g.done), ...made.goals.filter((g) => g.projectId === project && g.parentId === (up ?? null))];
+  };
+  // الخطوة الحالية وخياراتها، أو null إذا اكتمل المكان.
   const ask = () => {
-    const branches = allBranches().filter((b) => own(b.id).length);
-    if (!branches.some((b) => b.id === branch)) { reset(); if (branches.length === 1) branch = branches[0].id; }
-    if (!branch) return { text: 'في أي فرع؟', key: 'b', options: branches.map((b) => ({ id: b.id, name: b.name, color: '#1f7a5c', pick: () => { branch = b.id; } })) };
+    if (!branchList().some((b) => b.id === branch)) { const key = adding; reset(); if (key === 'b') adding = key; }
+    if (!branch) return { text: 'في أي فرع؟', key: 'b', add: 'فرع جديد', options: branchList().map((b) => ({ id: b.id, name: b.name, color: '#1f7a5c', pick: () => { branch = b.id; } })) };
     const projects = own(branch);
-    if (!projects.some((p) => p.id === project)) { project = projects.length === 1 ? projects[0].id : null; above = []; settled = false; }
-    if (!project) return { text: `أي ${kindOf(branch)}؟`, key: 'p', options: projects.map((p) => ({ id: p.id, name: p.name, color: p.color, pick: () => { project = p.id; } })) };
-    const lost = above.findIndex((id) => tree.nodes.get(id)?.projectId !== project);
+    if (!projects.some((p) => p.id === project)) { project = null; above = []; settled = false; }
+    if (!project) return { text: `أي ${kindOf(branch)}؟`, key: 'p', add: `${kindOf(branch)} جديد`, options: projects.map((p) => ({ id: p.id, name: p.name, color: p.color, pick: () => { project = p.id; } })) };
+    const lost = above.findIndex((id) => nodeOf(id)?.projectId !== project);
     if (lost >= 0) { above = above.slice(0, lost); settled = false; }
-    const inside = folders(above.length ? tree.nodes.get(above.at(-1)).children : tree.roots.filter((g) => g.projectId === project));
-    if (settled || !inside.length) return null;
+    const list = inside();
+    if (settled || !list.length) return null;
     const { color } = projects.find((p) => p.id === project);
-    return { text: 'تحت أي فرع منه؟', key: 'g', options: [{ id: 'here', name: 'هنا مباشرة', color, pick: () => { settled = true; } }, ...inside.map((g) => ({ id: g.id, name: g.title, color, pick: () => { above.push(g.id); } }))] };
+    return { text: 'تحت أي فرع منه؟', key: 'g', add: 'فرع جديد', options: [{ id: 'here', name: 'هنا مباشرة', color, pick: () => { settled = true; } }, ...list.map((g) => ({ id: g.id, name: g.title, color, pick: () => { above.push(g.id); } }))] };
   };
   // المسار المختار. الضغط على أي جزء منه يرجع لخطوته.
   const trail = () => {
-    const project0 = state.projects.find((p) => p.id === project);
-    const back = (run) => () => { run(); settled = false; draw(true); };
+    const project0 = projectList().find((p) => p.id === project);
+    const back = (run) => () => { run(); settled = false; adding = null; draw(true); };
     const list = [];
-    if (branch && allBranches().filter((b) => own(b.id).length).length > 1) list.push([allBranches().find((b) => b.id === branch).name, '#1f7a5c', back(reset)]);
-    if (project0) list.push([project0.name, project0.color, back(() => { project = null; above = []; if (own(branch).length === 1) reset(); })]);
-    above.forEach((id, i) => list.push([tree.nodes.get(id).title, project0.color, back(() => { above = above.slice(0, i); })]));
+    if (branch) list.push([branchList().find((b) => b.id === branch).name, '#1f7a5c', back(reset)]);
+    if (project0) list.push([project0.name, project0.color, back(() => { project = null; above = []; })]);
+    above.forEach((id, i) => list.push([nodeOf(id).title, project0.color, back(() => { above = above.slice(0, i); })]));
     return list;
   };
+
+  // خانة اسم الجديد، مكان زر «＋».
+  const nameBox = h('input', { maxlength: 80, autocomplete: 'off', enterkeyhint: 'done', 'data-key': 'new-name' });
+  const create = () => {
+    const name = nameBox.value.trim();
+    if (!name) { nameBox.focus(); return false; }
+    const id = store.newId();
+    const same = (list, field) => list.find((x) => x[field].trim() === name)?.id; // الاسم موجود: نختاره بدل تكراره
+    if (adding === 'b') {
+      branch = same(branchList(), 'name') ?? id;
+      if (branch === id) made.branches.push({ id, name });
+    } else if (adding === 'p') {
+      project = same(own(branch), 'name') ?? id;
+      if (project === id) made.projects.push({ id, branch, name, color: COLORS[projectList().length % COLORS.length], sections: (branch === MAIN_BRANCH.id ? DEFAULT_SECTIONS : PERSONAL_SECTIONS).map((n) => ({ id: store.newId(), name: n })) });
+    } else {
+      const up = above.at(-1) ?? null;
+      const found = same(inside(), 'title') ?? id;
+      if (found === id) made.goals.push({ id, projectId: project, parentId: up, title: name, section: up ? nodeOf(up).section : projectList().find((p) => p.id === project).sections[0].id, priority: 2, impact: 2, dueDate: null, hideDate: false });
+      above.push(found);
+      settled = false;
+    }
+    adding = null;
+    nameBox.value = '';
+    return true;
+  };
+  nameBox.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); if (create()) draw(true); }
+  });
+  const adder = (key, label) => (adding === key
+    ? h('div', { class: 'namer' }, nameBox, h('button', { type: 'button', class: 'btn primary', 'data-key': 'new-name-ok', onclick: () => { if (create()) draw(true); } }, 'تم'),
+      h('button', { type: 'button', class: 'close', 'aria-label': 'إلغاء الجديد', 'data-key': 'new-name-no', onclick: () => { adding = null; draw(true); } }, '✕'))
+    : h('button', { type: 'button', class: 'pill fresh', 'data-key': `new-${key}-add`, onclick: () => {
+      adding = key;
+      nameBox.value = '';
+      nameBox.placeholder = `اسم ال${label.replace(' ', ' ال')}`;
+      nameBox.setAttribute('aria-label', nameBox.placeholder);
+      draw();
+      nameBox.focus({ preventScroll: true });
+      nameBox.scrollIntoView({ block: 'nearest' });
+    } }, `＋ ${label}`));
   const pill = (name, color, key, onclick) => h('button', { type: 'button', class: 'pill spot d0', style: { '--c': color }, 'data-key': key, onclick }, h('bdi', {}, name));
 
   let wasLast = false;
   const draw = (move) => {
     const from = steps.offsetHeight;
     const written = Boolean(title.value.trim());
+    const naming = document.activeElement === nameBox;
     const step = ask();
     const path = trail();
     form.classList.toggle('open', written);
@@ -376,11 +428,13 @@ function composer(done = () => {}) {
       if (!step && !wasLast) drawLast();
       wasLast = !step;
       steps.replaceChildren(...[
-        path.length > 0 && h('div', { class: 'trail', role: 'group', 'aria-label': 'المكان، اضغط لتغييره' }, path.map(([name, color, run], i) => pill(name, color, `trail-${i}`, run))),
+        path.length > 0 && h('div', { class: 'trail', role: 'group', 'aria-label': 'المكان، اضغط لتغييره' }, path.map(([name, color, run], i) => pill(name, color, `trail-${i}`, run)), !step && adder('g', 'فرع جديد')),
         step ? h('div', { class: 'step', role: 'group', 'aria-label': step.text }, h('p', {}, step.text),
-          h('div', { class: 'pills' }, step.options.map((o) => pill(o.name, o.color, `new-${step.key}-${o.id}`, () => { o.pick(); draw(true); })))) : last,
+          h('div', { class: 'pills' }, step.options.map((o) => pill(o.name, o.color, `new-${step.key}-${o.id}`, () => { adding = null; o.pick(); draw(true); })), adder(step.key, step.add))) : last,
       ].filter(Boolean));
     }
+    more.hidden = fresh(); // النموذج الكامل لا يعرف مكانًا لم يُحفظ بعد
+    if (naming) nameBox.focus({ preventScroll: true });
     mark = signature();
     const to = steps.offsetHeight;
     if (!calm() && steps.isConnected && Math.abs(from - to) > 1) steps.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: TIME, easing: EASE });
@@ -393,13 +447,14 @@ function composer(done = () => {}) {
   };
   const signature = () => JSON.stringify([allBranches().map((b) => [b.id, b.name]), allProjects().map((p) => [p.id, p.name, p.color, p.branch]), [...tree.nodes.values()].filter((g) => g.children.length).map((g) => [g.id, g.title, g.done, g.parentId, g.projectId])]);
 
-  const clear = () => { title.value = ''; reset(); draw(); };
+  const clear = () => { title.value = ''; made = { branches: [], projects: [], goals: [] }; reset(); draw(); };
   const form = h('form', { class: 'compose', onsubmit: (event) => {
     event.preventDefault();
-    if (!title.value.trim() || ask()) return;
-    const goal = read();
-    const id = store.saveGoal(goal);
-    const place = trail().at(-1)?.[0] ?? state.projects.find((p) => p.id === goal.projectId).name;
+    if (!title.value.trim()) return;
+    if (adding && nameBox.value.trim()) create(); // كتب الاسم وضغط الحفظ مباشرة
+    if (ask()) return draw(true);
+    const id = store.saveNew(read(), used());
+    const place = trail().at(-1)[0];
     clear();
     done();
     if (matchMedia('(pointer: fine)').matches && atHome) title.focus({ preventScroll: true });

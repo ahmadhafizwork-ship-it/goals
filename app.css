@@ -297,6 +297,7 @@ h3 { margin: 0; font-size: 1.05rem; line-height: 1.45; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
 
 /* الواجهة: أول شاشة. خانة الإضافة فوق، وتحتها مربعات زجاج مثل الأزرار العائمة */
+:is(.home, .compose, .step, .last) { grid-template-columns: minmax(0, 1fr); }
 .home { display: grid; gap: 1.25rem; max-width: 38rem; margin-inline: auto; padding-block: calc(clamp(4.5rem, 13vh, 8rem) + env(safe-area-inset-top)) 2rem; }
 .hello { text-align: center; }
 .hello p { color: var(--soft); font-size: .9rem; }
@@ -313,12 +314,19 @@ h3 { margin: 0; font-size: 1.05rem; line-height: 1.45; }
 .trail, .pills { display: flex; flex-wrap: wrap; gap: .375rem; }
 .step, .last { display: grid; gap: .5rem; transition: opacity .28s var(--ease), transform .28s var(--ease); }
 @starting-style { .step, .last { opacity: 0; transform: translateY(-.5rem); } }
-button.pill.spot { width: auto; max-width: 100%; min-height: 2.75rem; padding-inline: 1rem; border-radius: 99px; font-size: .875rem; }
+button:is(.pill, .pill.spot) { width: auto; max-width: 100%; min-height: 2.75rem; padding-inline: 1rem; border-radius: 99px; font-size: .875rem; }
 button.pill.spot::after { display: none; }
 .trail { align-items: center; }
 .trail button.pill.spot { min-height: 2.25rem; padding-inline: .75rem; font-size: .75rem; opacity: .85; }
 .trail .pill bdi { -webkit-line-clamp: 1; }
 .trail button.pill.spot:not(:last-child)::after { content: '‹'; display: block; width: auto; height: auto; margin: 0; border: 0; transform: none; }
+/* إضافة الناقص: زر بخط متقطع، ومكانه خانة للاسم */
+button.fresh { padding-block: 0; border: 1px dashed var(--soft); background: none; }
+.trail .fresh { min-height: 2.25rem; padding-inline: .75rem; font-size: .75rem; }
+.namer { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: .375rem; padding: .25rem; padding-inline-start: 1rem; border: 1px solid var(--main); border-radius: 99px; background: var(--cell); }
+.namer input { flex: 1; width: 0; min-width: 0; min-height: 2.25rem; padding: 0; border: 0; background: none; font-size: 1rem; }
+.namer input:focus-visible { outline: none; }
+.namer .btn { min-height: 2.25rem; padding: 0 1rem; border-radius: 99px; }
 .last > :is(.choices, .field) { padding: .5rem .875rem; border-radius: 1.125rem; background: var(--cell); }
 .choices.dates { justify-content: flex-start; row-gap: .25rem; }
 .choices.dates legend { flex-basis: 100%; }

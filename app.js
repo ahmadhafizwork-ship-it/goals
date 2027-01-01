@@ -129,7 +129,7 @@ const isLight = () => document.documentElement.dataset.theme === 'light';
 function toggleTheme() {
   const theme = isLight() ? 'dark' : 'light';
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#ffffff' : '#000000';
+  document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#ebe8e1' : '#121416';
   try { localStorage.setItem('goals.theme', theme); } catch { /* التخزين غير متاح */ }
   // بدون إعادة رسم، حتى تنزلق الدائرة.
   part('switch')?.setAttribute('aria-checked', String(theme === 'dark'));

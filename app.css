@@ -8,18 +8,23 @@
 /* الوضع يختاره المستخدم من الزر، والليلي هو الأساس. main للخطوط والحدود، و fill للخلفيات التي فوقها كلام أبيض */
 :root {
   color-scheme: dark;
-  --bg: #000000; --card: #111315; --ink: #ffffff; --soft: #b4b9be; --line: #3a3e42; --grid: rgb(255 255 255 / .05); --dot: rgb(255 255 255 / .2);
-  --main: #4fc795; --fill: #1f7a5c; --on-main: #ffffff; --danger: #ff9f97; --late: #46201f; --soon: #3b2f10; --none: #1a222b; --done: #12342a;
-  --sheet: rgb(24 27 30 / .84); --veil: rgb(24 27 30 / .7); --cell: rgb(255 255 255 / .06);
-  --glass: rgb(30 33 37 / .62); --edge: rgb(255 255 255 / .16); --shade: rgb(0 0 0 / .45);
+  --bg: #121416; --card: #1b1e21; --ink: #e2e5e7; --soft: #aeb4b8; --line: #373c40; --grid: rgb(255 255 255 / .02); --dot: rgb(255 255 255 / .13);
+  --main: #6fbd9d; --fill: #3c6f5e; --on-main: #ffffff; --danger: #f0a49c; --late: #46201f; --soon: #3b2f10; --none: #20272d; --done: #1b352c;
+  --sheet: rgb(27 30 33 / .88); --veil: rgb(27 30 33 / .74); --cell: rgb(255 255 255 / .05);
+  --glass: rgb(34 38 42 / .66); --edge: rgb(255 255 255 / .13); --shade: rgb(0 0 0 / .35);
+  /* درجات المربعات: الاسم، الفرع، المشروع، الهدف، ثم الفرعي وكل ما تحته. l الإضاءة، و m قوة اللون، و k بديلهما في المتصفحات القديمة */
+  --l0: .46; --l1: .43; --l2: .42; --l3: .32; --l4: .25; --m0: .72; --m3: .5; --m4: .3;
+  --k0: 84%; --k1: 79%; --k2: 77%; --k3: 54%; --k4: 36%; --base: black; --rim: .06; --tone-l: .5;
   --lift: 68%; --ease: cubic-bezier(.215, .61, .355, 1);
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #ffffff; --card: #ffffff; --ink: #15191c; --soft: #555d64; --line: #cfd4d8; --grid: rgb(0 0 0 / .045); --dot: rgb(0 0 0 / .2);
-  --main: #1f7a5c; --danger: #ab2f2f; --late: #fbe6e3; --soon: #fbf0d3; --none: #e9eef2; --done: #e2f1ea;
-  --sheet: rgb(244 246 247 / .88); --veil: rgb(244 246 247 / .74); --cell: rgb(255 255 255 / .8);
-  --glass: rgb(255 255 255 / .78); --edge: rgb(0 0 0 / .1); --shade: rgb(0 0 0 / .14);
+  --bg: #ebe8e1; --card: #f6f4ef; --ink: #33383a; --soft: #565d60; --line: #c9c5bb; --grid: rgb(60 50 30 / .035); --dot: rgb(60 50 30 / .17);
+  --main: #2f6b56; --fill: #3f7864; --danger: #99403a; --late: #eed3cd; --soon: #ecdfb9; --none: #e0e2df; --done: #d5e3d9;
+  --sheet: rgb(241 238 232 / .92); --veil: rgb(241 238 232 / .78); --cell: rgb(255 255 255 / .5);
+  --glass: rgb(248 246 241 / .82); --edge: rgb(60 50 30 / .13); --shade: rgb(60 50 30 / .12);
+  --l0: .76; --l1: .79; --l2: .82; --l3: .87; --l4: .915; --m0: .24; --m3: .24; --m4: .24;
+  --k0: 40%; --k1: 36%; --k2: 32%; --k3: 24%; --k4: 16%; --base: white; --rim: -.09; --tone-l: .64;
   --lift: 100%;
 }
 
@@ -227,7 +232,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .list .goal-tools { flex-wrap: nowrap; margin-inline-start: auto; }
 .list .count { min-height: 1.875rem; padding-inline: .25rem; font-size: .75rem; }
 .list .meta { font-size: .7rem; white-space: nowrap; }
-.list .meta:has(.timer) { padding-inline: .5rem; border-radius: 99px; background: rgb(0 0 0 / .22); }
+.list .meta:has(.timer) { padding-inline: .5rem; border-radius: 99px; background: color-mix(in srgb, var(--ink) 10%, transparent); }
 .list .meta:has(.near) { background: var(--soon); }
 .list .timer { margin: 0; margin-inline-start: .3em; padding: 0; border: 0; background: none; font-size: inherit; }
 .list .timer::before { content: '· '; }
@@ -252,7 +257,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .q2 { --q: #e3b32c; --on-q: #1b1604; }
 .q3 { --q: #2f6fb0; --on-q: #fff; }
 .q4 { --q: #dfe3e6; --on-q: #15191c; }
-:root[data-theme="light"] .squares .q4 { background: #aeb6bc; }
+:root[data-theme="light"] .q4 { --q: #b4bbbf; }
 .picks, .quads { display: grid; grid-template-columns: 1fr 1fr; gap: .375rem; }
 .picks { margin-block-end: .625rem; }
 .picks button, .quad h3 { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .375rem .75rem; border: 0; border-radius: .75rem; background: var(--q); color: var(--on-q); font-size: .8125rem; font-weight: 400; line-height: 1.5; text-align: start; }
@@ -382,9 +387,9 @@ textarea { resize: none; field-sizing: content; min-height: 3.25rem !important; 
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; margin-block-end: .25rem; }
 /* اختيار مكان الهدف: نفس ألوان اللوحة ودرجاتها */
-.d0 { --l: .42; --k: 80%; }
-.d1 { --l: .48; --k: 91%; }
-.d2 { --l: .54; --k: 100%; }
+.d0 { --l: var(--l2); --m: var(--m0); --k: var(--k2); }
+.d1 { --l: var(--l3); --m: var(--m3); --k: var(--k3); }
+.d2 { --l: var(--l4); --m: var(--m4); --k: var(--k4); }
 .spot { position: relative; display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; padding: .25rem .625rem; border: 1px solid; border-radius: .5rem; font-size: .8125rem; line-height: 1.55; text-align: start; cursor: pointer; }
 .spot bdi { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .spot small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
@@ -399,10 +404,10 @@ button.spot[aria-expanded="true"]::after { transform: translateY(2px) rotate(225
 .spots .d0 { font-weight: 400; }
 .spots .spot:not(:first-child).d0 { margin-block-start: .25rem; }
 .spots .spot::after { content: ''; flex: none; width: 1rem; height: 1rem; margin-inline-start: auto; border: 1px solid var(--soft); border-radius: 50%; }
-.spots .spot:has(:checked) { border-color: #fff; }
-.spots .spot:has(:checked)::after { border: 5px solid #fff; }
+.spots .spot:has(:checked) { border-color: var(--ink); }
+.spots .spot:has(:checked)::after { border: 5px solid var(--ink); }
 .spot input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.spots .spot:has(:focus-visible) { outline: 2px solid #fff; outline-offset: -3px; }
+.spots .spot:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: -3px; }
 .places legend { float: inline-start; width: 100%; }
 .places legend + * { clear: both; }
 form > div:has(> [type=hidden]) { display: none; }
@@ -457,29 +462,31 @@ form :is(.field, .choices) { transition: opacity .28s var(--ease), transform .28
   dialog[open]::backdrop { opacity: 0; }
   form :is(.field, .choices) { opacity: 0; transform: translateY(-.375rem); }
 }
-/* المربع كله بلونه: الاسم أغمق درجة، وتحته أربع درجات تفتح بالتدريج: الفرع، المشروع، الهدف، ثم الفرعي وكل ما تحته.
-   l درجة الإضاءة، و k بديلها في المتصفحات القديمة */
-.owner { --c: #1f7a5c; --l: .3; --k: 58%; }
-.mine { --c: #1f7a5c; --l: .36; --k: 69%; }
-.project { --l: .42; --k: 80%; }
-.goals { --l: .48; --k: 91%; }
-.goals .goals { --l: .54; --k: 100%; }
+/* المربع كله بلونه، واللون يهدأ كل ما نزلت: المشروع واضح، والأهداف تحته تقترب من الخلفية. الدرجات في أول الملف لكل وضع */
+.owner { --c: #1f7a5c; --l: var(--l0); --m: var(--m0); --k: var(--k0); }
+.mine { --c: #1f7a5c; --l: var(--l1); --m: var(--m0); --k: var(--k1); }
+.project { --l: var(--l2); --m: var(--m0); --k: var(--k2); }
+.goals { --l: var(--l3); --m: var(--m3); --k: var(--k3); }
+.goals .goals { --l: var(--l4); --m: var(--m4); --k: var(--k4); }
 :is(.owner, .mine, .project-node, .goal, .spot) {
-  --level: color-mix(in oklab, var(--c) var(--k), black);
+  --level: color-mix(in oklab, var(--c) var(--k), var(--base)); --rim-color: color-mix(in oklab, var(--level) 82%, var(--c));
   --over: color-mix(in oklab, var(--level) 38%, #15191c);
-  --ink: #fff; --soft: rgb(255 255 255 / .92); --line: rgb(255 255 255 / .35); --card: transparent; --main: #fff;
-  --late: #46201f; --soon: #3b2f10; --danger: #ffd0cb;
-  background: var(--level); border-color: color-mix(in oklab, var(--level) 78%, white); color: var(--ink);
+  --ink: #eaedee; --soft: rgb(234 237 238 / .84); --line: rgb(255 255 255 / .22); --card: transparent; --main: #eaedee; --danger: #ffd0cb;
+  background: var(--level); border-color: var(--rim-color); color: var(--ink);
+}
+:root[data-theme="light"] :is(.owner, .mine, .project-node, .goal, .spot) {
+  --over: color-mix(in oklab, var(--level) 45%, #ebe8e1);
+  --ink: #2b3133; --soft: rgb(43 49 51 / .86); --line: rgb(43 49 51 / .28); --main: #2f6b56; --danger: #8f3832; --soon: #f1e5c0;
 }
 @supports (color: oklch(from red l c h)) {
-  :is(.owner, .mine, .project-node, .goal, .spot) { --level: oklch(from var(--c) var(--l) calc(c * .9) h); }
+  :is(.owner, .mine, .project-node, .goal, .spot) { --level: oklch(from var(--c) var(--l) calc(c * var(--m)) h); --rim-color: oklch(from var(--c) calc(var(--l) + var(--rim)) calc(c * var(--m)) h); }
 }
 .goal.done { background: var(--over); }
 .goal .dot { text-shadow: 0 0 2px #fff; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition: none !important; } }
 .gate img { border-radius: 22%; }
 .project, .colors label, .dots i { --tone: color-mix(in oklab, var(--c) var(--lift), white); }
-/* ألوان أقوى على الأسود، بدل خلطها بالأبيض */
+/* الخطوط بلون المشروع لكن أهدأ منه */
 @supports (color: oklch(from red l c h)) {
-  :root:not([data-theme="light"]) :is(.project, .colors label, .dots i) { --tone: oklch(from var(--c) .7 calc(c * 1.35) h); }
+  :is(.project, .colors label, .dots i) { --tone: oklch(from var(--c) var(--tone-l) calc(c * .6) h); }
 }

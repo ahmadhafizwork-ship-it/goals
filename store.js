@@ -1,5 +1,5 @@
 // الدخول والحفظ والمزامنة.
-import { MAIN_BRANCH } from './logic.js';
+import { MAIN_BRANCH, MAIN_TREE } from './logic.js';
 import {
   initializeApp, getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged,
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
@@ -9,7 +9,7 @@ import { firebaseConfig } from './firebase-config.js';
 
 export const configured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-const NAMES = ['branches', 'projects', 'goals'];
+const NAMES = ['trees', 'branches', 'projects', 'goals'];
 const flags = () => Object.fromEntries(NAMES.map((n) => [n, false]));
 
 let auth;
@@ -20,7 +20,7 @@ let listener = () => {};
 let session = 0;
 
 const fresh = () => ({
-  user: null, ready: false, denied: false, branches: [], projects: [], goals: [], log: [],
+  user: null, ready: false, denied: false, trees: [], branches: [], projects: [], goals: [], log: [],
   pending: false, loaded: flags(),
 });
 let state = fresh();
@@ -107,12 +107,33 @@ export const newId = () => crypto.randomUUID();
 
 const strip = ({ id, ...data }) => data;
 
-export function saveBranch({ id, name }) {
+// الشجرة الجديدة تبدأ بفرع واحد، حتى يكون للمشاريع مكان. والشجرة الأولى لا تُحفظ إلا بعد تغيير اسمها.
+export function saveTree({ id, name }) {
+  const now = Date.now();
+  if (state.trees.some((t) => t.id === id)) commit([{ type: 'update', in: 'trees', id, data: { name, updatedAt: now } }]);
+  else if (id === MAIN_TREE.id) commit([{ type: 'set', in: 'trees', id, data: { name, order: 0, createdAt: now, updatedAt: now } }]);
+  else {
+    id = newId();
+    commit([
+      { type: 'set', in: 'trees', id, data: { name, order: now, createdAt: now, updatedAt: now } },
+      { type: 'set', in: 'branches', id: newId(), data: { name: MAIN_BRANCH.name, tree: id, order: now, createdAt: now, updatedAt: now } },
+    ]);
+  }
+  return id;
+}
+
+export const deleteTree = (id, branches) => commit([
+  ...branches.map((b) => ({ type: 'delete', in: 'branches', id: b.id })),
+  { type: 'delete', in: 'trees', id },
+]);
+
+// pos يُرسل فقط إذا انتقل الفرع إلى شجرة ثانية، فيرجع للترتيب.
+export function saveBranch({ id, name, tree, ...pos }) {
   const now = Date.now();
   // الفرع الأساسي لا يُحفظ إلا بعد تغيير اسمه أو مكانه، لذلك قد لا يكون موجودًا بعد.
-  if (id === MAIN_BRANCH.id && !state.branches.some((b) => b.id === id)) commit([{ type: 'set', in: 'branches', id, data: { name, order: 0, createdAt: now, updatedAt: now } }]);
-  else if (id) commit([{ type: 'update', in: 'branches', id, data: { name, updatedAt: now } }]);
-  else commit([{ type: 'set', in: 'branches', id: newId(), data: { name, order: now, createdAt: now, updatedAt: now } }]);
+  if (id === MAIN_BRANCH.id && !state.branches.some((b) => b.id === id)) commit([{ type: 'set', in: 'branches', id, data: { name, tree, order: 0, createdAt: now, updatedAt: now } }]);
+  else if (id) commit([{ type: 'update', in: 'branches', id, data: { name, tree, ...pos, updatedAt: now } }]);
+  else commit([{ type: 'set', in: 'branches', id: newId(), data: { name, tree, order: now, createdAt: now, updatedAt: now } }]);
 }
 
 export const deleteBranch = (id) => commit([{ type: 'delete', in: 'branches', id }]);
@@ -210,8 +231,9 @@ export function placeAll(list) {
   }));
 }
 
-export function importAll({ branches, projects, goals }) {
+export function importAll({ trees, branches, projects, goals }) {
   commit([
+    ...trees.map((t) => ({ type: 'set', in: 'trees', id: t.id, data: strip(t) })),
     ...branches.map((b) => ({ type: 'set', in: 'branches', id: b.id, data: strip(b) })),
     ...projects.map((p) => ({ type: 'set', in: 'projects', id: p.id, data: strip(p) })),
     ...goals.map((g) => ({ type: 'set', in: 'goals', id: g.id, data: strip(g) })),

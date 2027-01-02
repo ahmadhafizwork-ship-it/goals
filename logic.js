@@ -18,6 +18,8 @@ export const DEFAULT_SECTIONS = ['تطوير', 'تسويق', 'محتوى'];
 export const PERSONAL_SECTIONS = ['عام'];
 // الفرع الأساسي موجود دائمًا، وكل مشروع بدون فرع يتبعه.
 export const MAIN_BRANCH = { id: 'main', name: 'مشاريعي' };
+// الشجرة الأولى موجودة دائمًا، وكل فرع بدون شجرة يتبعها.
+export const MAIN_TREE = { id: 'main', name: 'أحمد حافظ' };
 export const SOON_DAYS = 3;
 
 export function todayKey(now = new Date()) {
@@ -192,13 +194,17 @@ export function parseBackup(text, now = Date.now()) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('الملف ليس نسخة احتياطية صالحة.'); }
   if (data?.app !== 'goals' || !Array.isArray(data.projects) || !Array.isArray(data.goals)
-    || (data.branches != null && !Array.isArray(data.branches))) {
+    || ['trees', 'branches'].some((name) => data[name] != null && !Array.isArray(data[name]))) {
     throw new Error('الملف ليس نسخة احتياطية من هذه اللوحة.');
   }
   const bad = () => { throw new Error('في الملف بيانات ناقصة أو تالفة، ولم يُستورد منه شيء.'); };
+  const trees = (data.trees ?? []).map((t, i) => {
+    if (!isId(t?.id) || !isText(t.name, 80)) bad();
+    return { id: t.id, name: t.name.trim(), order: time(t.order, now + i), createdAt: time(t.createdAt, now), updatedAt: now };
+  });
   const branches = (data.branches ?? []).map((b, i) => {
-    if (!isId(b?.id) || !isText(b.name, 80)) bad();
-    return { id: b.id, name: b.name.trim(), order: time(b.order, now + i), createdAt: time(b.createdAt, now), updatedAt: now, pos: cleanPos(b.pos) };
+    if (!isId(b?.id) || !isText(b.name, 80) || (b.tree != null && !isId(b.tree))) bad();
+    return { id: b.id, tree: b.tree ?? MAIN_TREE.id, name: b.name.trim(), order: time(b.order, now + i), createdAt: time(b.createdAt, now), updatedAt: now, pos: cleanPos(b.pos) };
   });
   const projects = data.projects.map((p, i) => {
     if (!isId(p?.id) || !isText(p.name, 80) || !Array.isArray(p.sections) || !p.sections.length) bad();
@@ -221,5 +227,5 @@ export function parseBackup(text, now = Date.now()) {
       doneAt: g.done === true ? time(g.doneAt, now) : null, createdAt: time(g.createdAt, now), updatedAt: now, pos: cleanPos(g.pos),
     };
   });
-  return { branches, projects, goals };
+  return { trees, branches, projects, goals };
 }

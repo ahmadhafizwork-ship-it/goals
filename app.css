@@ -304,7 +304,20 @@ h3 { margin: 0; font-size: 1.05rem; line-height: 1.45; }
 /* الواجهة: أول شاشة. خانة الإضافة فوق، وتحتها مربعات زجاج مثل الأزرار العائمة */
 :is(.home, .compose, .step, .last) { grid-template-columns: minmax(0, 1fr); }
 .home { display: grid; gap: 1.25rem; max-width: 38rem; margin-inline: auto; padding-block: calc(clamp(4.5rem, 13vh, 8rem) + env(safe-area-inset-top)) 2rem; }
-.hello { text-align: center; }
+.hello { padding-block: .25rem; text-align: center; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.tree-name { display: flex; align-items: center; justify-content: center; gap: .25rem; }
+.tree-name h1 { min-width: 0; margin-inline-start: 3rem; /* قدر القلم، حتى يبقى الاسم في الوسط */ overflow-wrap: anywhere; }
+.turn { font-size: 1.5rem; line-height: 1; }
+/* نقطة لكل شجرة، والمفتوحة أطول */
+.which { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 2.75rem; }
+.spot-dot { display: grid; place-items: center; min-width: 1.75rem; height: 2.75rem; padding: 0; border: 0; background: none; }
+.spot-dot::before { content: ''; width: .5rem; height: .5rem; border-radius: 99px; background: var(--soft); opacity: .6; transition: width .22s var(--ease); }
+.spot-dot[aria-pressed="true"]::before { width: 1.25rem; background: var(--ink); opacity: 1; }
+.new-tree { min-height: 2.75rem; padding: 0 .75rem; border: 0; background: none; color: var(--soft); font-size: .8125rem; }
+:is(.owner, .list h1):has(.turn) { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+.owner:has(.turn) { padding-inline: .5rem; }
+.list h1:has(.turn) { justify-content: flex-start; }
+@media (max-width: 30rem) { .list h1:has(.turn) { justify-content: center; padding-block-start: 2.5rem; } } /* تحت التنبيهات */
 .hello p { color: var(--soft); font-size: .9rem; }
 .adder > .btn { width: 100%; }
 .compose, .tile { border: 1px solid var(--edge); background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); box-shadow: 0 6px 20px var(--shade), inset 0 1px 0 var(--edge); }

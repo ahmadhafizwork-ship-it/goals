@@ -1,10 +1,9 @@
 import * as store from './store.js';
 import {
-  PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH,
+  PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH, MAIN_TREE,
   todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog, monthWeeks, extended, matrix,
 } from './logic.js';
 
-const OWNER = 'أحمد حافظ';
 const root = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const confirmBox = document.getElementById('confirm');
@@ -153,11 +152,48 @@ function setLayout(list) {
 }
 
 const byOrder = (a, b) => a.order - b.order || a.id.localeCompare(b.id);
-const allBranches = () => [state.branches.find((b) => b.id === MAIN_BRANCH.id) || MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
+const everyBranch = () => [state.branches.find((b) => b.id === MAIN_BRANCH.id) || MAIN_BRANCH, ...state.branches.filter((b) => b.id !== MAIN_BRANCH.id).sort(byOrder)];
+const allTrees = () => [state.trees.find((t) => t.id === MAIN_TREE.id) || MAIN_TREE, ...state.trees.filter((t) => t.id !== MAIN_TREE.id).sort(byOrder)];
+const treeOf = (branch) => (branch.id !== MAIN_BRANCH.id && state.trees.some((t) => t.id === branch.tree) ? branch.tree : MAIN_TREE.id);
+// الشجرة المفتوحة على هذا الجهاز. إذا حُذفت نرجع للأولى.
+let here = MAIN_TREE.id;
+try { here = localStorage.getItem('goals.tree') || here; } catch { /* التخزين غير متاح */ }
+const nowTree = () => allTrees().find((t) => t.id === here) ?? allTrees()[0];
+const allBranches = (treeId = nowTree().id) => everyBranch().filter((b) => treeOf(b) === treeId);
 const branchOf = (project) => (state.branches.some((b) => b.id === project.branch) ? project.branch : MAIN_BRANCH.id);
-const allProjects = () => [...state.projects].sort(byOrder);
-// نسمي ما تحت «مشاريعي» مشروعًا، وما تحت غيره قسمًا.
-const kindOf = (branchId) => (branchId === MAIN_BRANCH.id ? 'مشروع' : 'قسم');
+const everyProject = () => [...state.projects].sort(byOrder);
+const treeOfProject = (project) => treeOf(everyBranch().find((b) => b.id === branchOf(project)));
+const allProjects = () => everyProject().filter((p) => treeOfProject(p) === nowTree().id);
+// في الشجرة الأولى نسمي ما تحت «مشاريعي» مشروعًا، وما تحت غيره قسمًا. وفي غيرها كله مشاريع.
+const kindOf = (branchId) => (branchId === MAIN_BRANCH.id || treeOf(everyBranch().find((b) => b.id === branchId) ?? { tree: here }) !== MAIN_TREE.id ? 'مشروع' : 'قسم');
+// اسم المشروع، ومعه اسم شجرته إذا كانت أكثر من شجرة.
+const whereText = (project) => [h('bdi', {}, project.name), ...(allTrees().length > 1 ? [' · ', h('bdi', {}, allTrees().find((t) => t.id === treeOfProject(project)).name)] : [])];
+
+function setTree(id) {
+  here = id;
+  view = 'width';
+  moved = false;
+  try { localStorage.setItem('goals.tree', id); } catch { /* التخزين غير متاح */ }
+}
+
+// ينتقل بين الأشجار: 1 للتالية و -1 للسابقة، وبعد الأخيرة يرجع للأولى.
+function turnTree(step) {
+  const trees = allTrees();
+  openTree(trees[(trees.indexOf(nowTree()) + step + trees.length) % trees.length].id, step);
+}
+
+function openTree(id, step = 1) {
+  if (id === nowTree().id) return;
+  setTree(id);
+  render();
+  if (!atHome) return scrollTo(0, 0);
+  // الشجرة التالية تدخل من اليسار.
+  if (!calm()) for (const name of ['hello', 'adder', 'tiles']) part(name).animate([{ opacity: 0, transform: `translateX(${step * -48}px)` }, { opacity: 1, transform: 'none' }], { duration: TIME, easing: EASE });
+}
+
+// المتصفح يعكس اتجاه السهم في الصفحة العربية.
+const arrow = (step) => allTrees().length > 1 && h('button', { type: 'button', class: 'icon turn', 'aria-label': step > 0 ? 'الشجرة التالية' : 'الشجرة السابقة', title: step > 0 ? 'الشجرة التالية' : 'الشجرة السابقة', 'data-key': step > 0 ? 'tree-next' : 'tree-back', onclick: () => turnTree(step) }, step > 0 ? '›' : '‹');
+const treeTitle = (cls) => h('h1', { class: cls }, arrow(-1), h('bdi', {}, nowTree().name), arrow(1));
 
 function render() {
   if (!state) return;
@@ -186,17 +222,17 @@ function render() {
           h('button', { class: 'icon', 'aria-label': 'تكبير الشجرة', 'data-key': 'zoom-in', onclick: () => zoomStep(1.3) }, '＋'),
           h('button', { class: 'icon', 'aria-label': 'تصغير الشجرة', 'data-key': 'zoom-out', onclick: () => zoomStep(1 / 1.3) }, '－'),
           h('button', { class: 'all', 'aria-label': 'عرض الشجرة كلها', 'data-key': 'zoom-all', onclick: showAll }, 'الكل')),
-        alertsButton(projects),
+        alertsButton(state.projects),
         !asList && placed().length > 0 && h('button', { class: 'arrange', 'aria-label': 'ترتيب: إرجاع المربعات لمكانها الافتراضي', 'data-key': 'arrange', onclick: arrange }, '↺ ترتيب'))),
     asList
-      ? h('main', { class: 'list' }, h('h1', {}, OWNER), h('ul', {}, rows))
-      : h('main', { class: 'canvas' }, h('div', { class: 'tree' }, h('h1', { class: 'node owner' }, OWNER), h('ul', { class: 'row' }, rows))),
+      ? h('main', { class: 'list' }, treeTitle(), h('ul', {}, rows))
+      : h('main', { class: 'canvas' }, h('div', { class: 'tree' }, treeTitle('node owner'), h('ul', { class: 'row' }, rows))),
     h('nav', { class: 'bar', 'aria-label': 'إضافة' },
       projects.length > 0 && h('button', { class: 'btn primary', 'data-key': 'add-goal', onclick: openSteps }, '＋ هدف'),
-      h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ مشروع'),
+      branches.length > 0 && h('button', { class: projects.length ? 'btn' : 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ مشروع'),
       h('button', { class: 'btn', 'data-key': 'add-branch', onclick: () => openBranch() }, '＋ فرع')),
     calendarButton(),
-    projects.length > 0 && matrixButton(),
+    state.projects.length > 0 && matrixButton(),
     h('button', { class: 'corner house', title: 'الواجهة', 'aria-label': 'الواجهة', 'data-key': 'to-home', onclick: showHome }, icon(HOUSE)),
   );
   measure();
@@ -258,17 +294,19 @@ function renderHome(projects, focusKey) {
   const first = !part('home');
   if (first) {
     root.replaceChildren(h('header', { class: 'top' }), h('main', { class: 'home' },
-      h('div', { class: 'hello' }, h('h1', {}, OWNER), h('p')), h('div', { class: 'adder' }), h('nav', { class: 'tiles', 'aria-label': 'الشاشات' })));
+      hello(), h('div', { class: 'adder' }), h('nav', { class: 'tiles', 'aria-label': 'الشاشات' })));
     if (!calm()) part('home').animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME, easing: EASE });
   }
   part('home').dataset.day = today;
   part('top').replaceChildren(...controls());
-  part('hello').lastChild.textContent = dateText(today, { weekday: 'long' });
+  part('day-name').textContent = dateText(today, { weekday: 'long' });
+  renderTrees();
 
   const adder = part('adder');
   if (!projects.length) {
-    quick = null;
-    adder.replaceChildren(h('button', { class: 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ أضف أول مشروع'));
+    adder.replaceChildren(allBranches().length
+      ? h('button', { class: 'btn primary', 'data-key': 'add-project', onclick: () => openProject() }, '＋ أضف أول مشروع')
+      : h('button', { class: 'btn primary', 'data-key': 'add-branch', onclick: () => openBranch() }, '＋ أضف أول فرع'));
   } else {
     quick ??= composer();
     if (quick.form.parentElement !== adder) adder.replaceChildren(quick.form);
@@ -276,7 +314,7 @@ function renderHome(projects, focusKey) {
   }
 
   const nodes = [...tree.nodes.values()];
-  const { late, soon, later } = alerts(projects, nodes);
+  const { late, soon, later } = alerts(state.projects, nodes); // المواعيد والأولويات من كل الأشجار
   const all = progress(tree.roots.filter((g) => projects.some((p) => p.id === g.projectId)));
   const now = soon.filter((x) => x.days === 0).length;
   const tile = (key, sign, name, info, onclick) => h('button', { class: 'tile', 'data-key': key, onclick }, sign, h('span', { class: 'name' }, name), h('span', { class: 'info' }, info));
@@ -285,13 +323,73 @@ function renderHome(projects, focusKey) {
     tile('home-near', icon(CLOCK), 'قرب موعدها', late.length || soon.length
       ? [late.length > 0 && h('b', { class: 'late' }, `متأخرة: ${late.length}`), soon.length > 0 && h('b', { class: 'soon' }, `قريبة: ${soon.length}`)]
       : later.length ? `مواعيد أبعد: ${later.length}` : 'لا توجد مواعيد',
-    () => openSheet('قرب موعدها', renderAlerts(allProjects()) ?? h('p', { class: 'note' }, 'لا توجد مواعيد.'))),
+    () => openSheet('قرب موعدها', renderAlerts(everyProject()) ?? h('p', { class: 'note' }, 'لا توجد مواعيد.'))),
     tile('home-matrix', h('span', { class: 'sign' }, h('span', { class: 'squares', 'aria-hidden': 'true' }, PRIORITIES.map((p) => h('i', { class: `q${p.id}` })))), 'جدول الأولويات',
-      matrix(projects, nodes).map((q) => h('b', { class: `q${q.id}`, role: 'img', 'aria-label': `${q.name}: ${q.goals.length}` }, String(q.goals.length))), openMatrix),
+      matrix(state.projects, nodes).map((q) => h('b', { class: `q${q.id}`, role: 'img', 'aria-label': `${q.name}: ${q.goals.length}` }, String(q.goals.length))), openMatrix),
     tile('home-calendar', icon(DATES), 'التقويم', now ? `مواعيد اليوم: ${now}` : 'لا مواعيد اليوم', openCalendar),
   );
   if (focusKey) part('home').parentElement.querySelector(`[data-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
   else if (first && projects.length && matchMedia('(pointer: fine)').matches) quick.focus(); // في الجوال لا نفتح لوحة المفاتيح وحدها
+}
+
+// اسم الشجرة وما تحته. السحب عليه يمين أو يسار ينقل بين الأشجار، وبعد الأخيرة يفتح شجرة جديدة.
+function hello() {
+  const box = h('div', { class: 'hello' }, h('div', { class: 'tree-name' }), h('p', { class: 'day-name' }), h('div', { class: 'which', role: 'group', 'aria-label': 'الأشجار' }));
+  let from = null;
+  const pull = (x) => { box.firstChild.style.transform = x ? `translateX(${x}px)` : ''; };
+  const end = (event) => {
+    if (from?.id !== event.pointerId) return;
+    const dx = event.clientX - from.x;
+    from = null;
+    pull(0);
+    if (event.type !== 'pointerup' || Math.abs(dx) < 44) return;
+    const trees = allTrees();
+    const next = trees.indexOf(nowTree()) + (dx > 0 ? 1 : -1); // التالية على اليسار، فتجي مع السحب لليمين
+    if (trees[next]) openTree(trees[next].id, Math.sign(dx));
+    else if (next > 0) editTree();
+  };
+  box.addEventListener('pointerdown', (event) => {
+    if (from || event.button || event.target.closest('button')) return;
+    from = { id: event.pointerId, x: event.clientX };
+    box.setPointerCapture(event.pointerId);
+  });
+  box.addEventListener('pointermove', (event) => { if (from?.id === event.pointerId) pull(clamp((event.clientX - from.x) * 0.6, -90, 90)); });
+  box.addEventListener('pointerup', end);
+  box.addEventListener('pointercancel', end);
+  return box;
+}
+
+function renderTrees() {
+  const trees = allTrees();
+  const now = nowTree();
+  const many = trees.length > 1;
+  part('tree-name').replaceChildren(...[arrow(-1), h('h1', {}, h('bdi', {}, now.name)),
+    h('button', { type: 'button', class: 'icon', title: 'تعديل اسم الشجرة', 'aria-label': `تعديل اسم ${now.name}`, 'data-key': 'tree-edit', onclick: () => editTree(now) }, pen()), arrow(1)].filter(Boolean));
+  part('which').replaceChildren(
+    ...(many ? trees.map((t, i) => h('button', { type: 'button', class: 'spot-dot', title: t.name, 'aria-label': t.name, 'aria-pressed': String(t === now), 'data-key': `tree-${t.id}`, onclick: () => openTree(t.id, Math.sign(i - trees.indexOf(now))) })) : []),
+    h('button', { type: 'button', class: 'new-tree', 'data-key': 'tree-new', onclick: () => editTree() }, '＋ شجرة جديدة'));
+}
+
+function editTree(old) {
+  const name = h('input', { name: 'name', maxlength: 80, required: true, autocomplete: 'off', placeholder: 'مثال: العائلة', value: old?.name || '' });
+  const form = h('form', { onsubmit: (event) => {
+    event.preventDefault();
+    if (!name.value.trim()) { name.value = ''; name.reportValidity(); return; }
+    const id = store.saveTree({ id: old?.id, name: name.value.trim() });
+    sheet.close();
+    if (!old) { setTree(id); render(); }
+  } },
+    h('label', { class: 'field' }, 'اسم الشجرة', name),
+    !old && h('p', { class: 'note' }, 'لها فروعها ومشاريعها وأهدافها لحالها. والمواعيد وجدول الأولويات تجمع كل الأشجار.'),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary' }, old ? 'حفظ التعديل' : 'إضافة الشجرة'),
+      old && old.id !== MAIN_TREE.id && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+        const branches = allBranches(old.id);
+        if (state.projects.some((p) => treeOfProject(p) === old.id)) return toast('في هذه الشجرة مشاريع. انقلها أو احذفها أولًا.');
+        if (await ask(`حذف شجرة «${old.name}»؟`, 'ما فيها مشاريع ولا أهداف. تُحذف هي وفروعها الفارغة.', 'حذف الشجرة')) { store.deleteTree(old.id, branches); sheet.close(); }
+      } }, 'حذف')));
+  openSheet(old ? 'تعديل الشجرة' : 'شجرة جديدة', form);
+  if (!old) name.focus();
 }
 
 /* ---------- إضافة هدف خطوة خطوة ---------- */
@@ -310,7 +408,7 @@ function composer(done = () => {}) {
   let made = { branches: [], projects: [], goals: [] }; // الجديد الذي لم يُحفظ بعد
   const reset = () => { branch = null; project = null; above = []; settled = false; adding = null; };
   reset();
-  const branchList = () => [...allBranches(), ...made.branches];
+  const branchList = () => [...allBranches(), ...made.branches.filter((b) => b.tree === nowTree().id)];
   const projectList = () => [...allProjects(), ...made.projects];
   const nodeOf = (id) => tree.nodes.get(id) ?? made.goals.find((g) => g.id === id);
   const used = () => ({ branches: made.branches.filter((b) => b.id === branch), projects: made.projects.filter((p) => p.id === project), goals: made.goals.filter((g) => above.includes(g.id)) });
@@ -384,10 +482,10 @@ function composer(done = () => {}) {
     const same = (list, field) => list.find((x) => x[field].trim() === name)?.id; // الاسم موجود: نختاره بدل تكراره
     if (adding === 'b') {
       branch = same(branchList(), 'name') ?? id;
-      if (branch === id) made.branches.push({ id, name });
+      if (branch === id) made.branches.push({ id, name, tree: nowTree().id });
     } else if (adding === 'p') {
       project = same(own(branch), 'name') ?? id;
-      if (project === id) made.projects.push({ id, branch, name, color: COLORS[projectList().length % COLORS.length], sections: (branch === MAIN_BRANCH.id ? DEFAULT_SECTIONS : PERSONAL_SECTIONS).map((n) => ({ id: store.newId(), name: n })) });
+      if (project === id) made.projects.push({ id, branch, name, color: COLORS[projectList().length % COLORS.length], sections: (kindOf(branch) === 'مشروع' ? DEFAULT_SECTIONS : PERSONAL_SECTIONS).map((n) => ({ id: store.newId(), name: n })) });
     } else {
       const up = above.at(-1) ?? null;
       const found = same(inside(), 'title') ?? id;
@@ -445,7 +543,7 @@ function composer(done = () => {}) {
     steps.querySelector('.step .pill, .last input:checked')?.focus({ preventScroll: true });
     (steps.querySelector('.last .actions') ?? steps).scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
   };
-  const signature = () => JSON.stringify([allBranches().map((b) => [b.id, b.name]), allProjects().map((p) => [p.id, p.name, p.color, p.branch]), [...tree.nodes.values()].filter((g) => g.children.length).map((g) => [g.id, g.title, g.done, g.parentId, g.projectId])]);
+  const signature = () => JSON.stringify([nowTree().id, allBranches().map((b) => [b.id, b.name]), allProjects().map((p) => [p.id, p.name, p.color, p.branch]), [...tree.nodes.values()].filter((g) => g.children.length).map((g) => [g.id, g.title, g.done, g.parentId, g.projectId])]);
 
   const clear = () => { title.value = ''; made = { branches: [], projects: [], goals: [] }; reset(); draw(); };
   const form = h('form', { class: 'compose', onsubmit: (event) => {
@@ -644,7 +742,13 @@ function showAll() {
 /* ---------- سحب المربعات ---------- */
 
 // pos هو مكان المربع المسحوب نسبةً إلى أعلى يمين القائمة التي هو فيها. فلا يتأثر بترتيب ما حوله، ويتحرك مع ما فوقه.
-const placed = () => ['branches', 'projects', 'goals'].flatMap((name) => state[name].filter((d) => d.pos).map((d) => ({ in: name, id: d.id, pos: d.pos })));
+// المسحوب من مربعات الشجرة المفتوحة.
+const placed = () => {
+  const projects = allProjects();
+  const ids = new Set(projects.map((p) => p.id));
+  return Object.entries({ branches: allBranches(), projects, goals: state.goals.filter((g) => ids.has(g.projectId)) })
+    .flatMap(([name, list]) => list.filter((d) => d.pos).map((d) => ({ in: name, id: d.id, pos: d.pos })));
+};
 const recordOf = (li) => (li.dataset.in === 'branches' ? allBranches() : state[li.dataset.in]).find((d) => d.id === li.dataset.id);
 // عرض الفرع يتغير مع مشاريعه ومع الإخفاء، فنقيس مكانه من الوسط، تحت الاسم.
 const homeOf = (li) => {
@@ -872,7 +976,7 @@ function alertsButton(projects) {
   const { late, soon, later } = alerts(projects, [...tree.nodes.values()]);
   if (!late.length && !soon.length && !later.length) return null;
   const badge = (cls, text, list) => list.length > 0 && h('span', { class: cls }, `${text}: ${list.length}`);
-  return h('button', { class: 'alerts-button', 'data-key': 'alerts', onclick: () => openSheet('تنبيهات', renderAlerts(allProjects())) },
+  return h('button', { class: 'alerts-button', 'data-key': 'alerts', onclick: () => openSheet('تنبيهات', renderAlerts(everyProject())) },
     badge('late', 'متأخرة', late), badge('soon', 'موعدها قريب', soon),
     !late.length && !soon.length && badge('', 'مواعيد', later)); // حتى يبقى طريق للمواعيد البعيدة
 }
@@ -882,7 +986,7 @@ function goalRow({ goal, days }) {
   const project = state.projects.find((p) => p.id === goal.projectId);
   return h('li', {},
     h('button', { class: 'alert-row', 'data-key': `alert-${goal.id}`, onclick: () => openGoal(goal) },
-      h('span', {}, h('bdi', {}, goal.title), h('small', {}, h('bdi', {}, project.name), days > SOON_DAYS && `، ${dateText(goal.dueDate, { year: 'numeric' })}`)),
+      h('span', {}, h('bdi', {}, goal.title), h('small', {}, whereText(project), days > SOON_DAYS && `، ${dateText(goal.dueDate, { year: 'numeric' })}`)),
       h('b', {}, dueText(days))));
 }
 
@@ -943,7 +1047,7 @@ function renderAlerts(projects) {
     more, far,
     group('none', 'بدون أهداف', empty.map((p) => h('li', {},
       h('button', { class: 'chip', 'aria-label': `إضافة هدف في ${p.name}`, 'data-key': `alert-${p.id}`, onclick: () => openGoal({ projectId: p.id }) },
-        '＋ ', h('bdi', {}, p.name))))));
+        '＋ ', whereText(p))))));
 }
 
 /* ---------- التقويم ---------- */
@@ -1018,7 +1122,7 @@ function openMatrix() {
     const days = goal.dueDate && daysUntil(goal.dueDate);
     return h('li', {},
       h('button', { type: 'button', class: 'alert-row', title: 'اذهب إلى مكانه', 'data-key': `go-${goal.id}`, onclick: () => reveal(goal) },
-        h('span', {}, h('bdi', {}, goal.title), h('small', {}, h('bdi', {}, state.projects.find((p) => p.id === goal.projectId).name))),
+        h('span', {}, h('bdi', {}, goal.title), h('small', {}, whereText(state.projects.find((p) => p.id === goal.projectId)))),
         goal.dueDate && h('b', { class: days < 0 ? 'overdue' : '' }, dueText(days))),
       h('div', { class: 'moves', role: 'group', 'aria-label': `أولوية ${goal.title}` }, PRIORITIES.map((p) =>
         h('button', { type: 'button', class: `q${p.id}`, title: p.name, 'aria-label': p.name, 'aria-pressed': String(p.id === goal.priority), 'data-key': `q${p.id}-${goal.id}`, onclick: () => {
@@ -1053,8 +1157,9 @@ function reveal({ id }) {
   sheet.close();
   const goal = tree.nodes.get(id);
   if (!goal) return;
-  showBoard();
   const project = state.projects.find((p) => p.id === goal.projectId);
+  if (treeOfProject(project) !== nowTree().id) setTree(treeOfProject(project));
+  showBoard();
   const above = new Set([project.id, `b-${branchOf(project)}`]);
   for (let up = tree.nodes.get(goal.parentId); up && !above.has(up.id); up = tree.nodes.get(up.parentId)) above.add(up.id);
   above.forEach((key) => closed.delete(key));
@@ -1248,9 +1353,11 @@ function places(projects, banned, start) {
     h('input', { type: 'radio', name: 'place', value: `${project.id}/${id}`, checked: `${project.id}/${id}` === start, required: true }),
     h('bdi', {}, name));
   const under = (project, goals, depth) => goals.filter((g) => !banned.has(g.id)).flatMap((g) => [spot(project, g.id, g.title, depth), ...under(project, g.children, depth + 1)]);
-  const groups = allBranches().map((b) => [b, projects.filter((p) => branchOf(p) === b.id)]).filter(([, list]) => list.length);
-  const list = h('div', { class: 'spots', id: 'spots', hidden: true }, groups.map(([branch, own]) => [
-    groups.length > 1 && h('p', { class: 'note' }, h('bdi', {}, branch.name)),
+  // الشجرة المفتوحة أولًا، وبعدها الباقي.
+  const trees = [nowTree(), ...allTrees().filter((t) => t.id !== nowTree().id)];
+  const groups = trees.flatMap((t) => allBranches(t.id).map((b) => [b, projects.filter((p) => branchOf(p) === b.id), t])).filter(([, list]) => list.length);
+  const list = h('div', { class: 'spots', id: 'spots', hidden: true }, groups.map(([branch, own, t]) => [
+    groups.length > 1 && h('p', { class: 'note' }, h('bdi', {}, branch.name), trees.length > 1 && [' · ', h('bdi', {}, t.name)]),
     ...own.flatMap((p) => [spot(p, '', p.name, 0), ...under(p, tree.roots.filter((g) => g.projectId === p.id), 1)])]).flat());
   const now = h('button', { type: 'button', 'aria-expanded': 'false', 'aria-controls': 'spots', 'data-key': 'place', onclick: () => show(list.hidden) });
   const checked = () => list.querySelector('input:checked');
@@ -1284,7 +1391,7 @@ function openGoal(goal, saved = () => {}) {
   const node = editing ? tree.nodes.get(goal.id) : null;
   const below = node ? descendants(node) : [];
   const banned = new Set([goal.id, ...below.map((g) => g.id)]);
-  const projects = allProjects();
+  const projects = [...allProjects(), ...everyProject().filter((p) => treeOfProject(p) !== nowTree().id)];
   const title = h('textarea', { name: 'title', rows: 2, maxlength: 300, required: true, placeholder: 'مثال: كتابة وصف الصفحة الرئيسية', value: goal.title || '' });
 
   // المكان: المشروع مباشرة، أو تحت أي هدف فيه، ما عدا الهدف نفسه وما تحته.
@@ -1378,17 +1485,23 @@ function openGoal(goal, saved = () => {}) {
 }
 
 function openBranch(branch) {
+  const tree = branch ? treeOf(branch) : nowTree().id;
+  // الفرع الأساسي يبقى في الشجرة الأولى، وكل شجرة يبقى فيها فرع واحد على الأقل.
+  const free = branch && branch.id !== MAIN_BRANCH.id && allBranches(tree).length > 1;
   const name = h('input', { name: 'name', maxlength: 80, required: true, autocomplete: 'off', placeholder: 'مثال: شخصي', value: branch?.name || '' });
   const form = h('form', { onsubmit: (event) => {
     event.preventDefault();
     if (!name.value.trim()) { name.value = ''; name.reportValidity(); return; }
-    store.saveBranch({ id: branch?.id, name: name.value.trim() });
+    const to = new FormData(form).get('tree') ?? tree;
+    store.saveBranch({ id: branch?.id, name: name.value.trim(), tree: to, ...(to !== tree && { pos: null }) });
     sheet.close();
   } },
     h('label', { class: 'field' }, 'اسم الفرع', name),
+    free && allTrees().length > 1 && choices('الشجرة (اختر شجرة ثانية لنقله مع ما تحته)', 'tree', allTrees(), tree),
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary' }, branch ? 'حفظ التعديل' : 'إضافة الفرع'),
       branch && branch.id !== MAIN_BRANCH.id && h('button', { type: 'button', class: 'btn danger', onclick: async () => {
+        if (!free) return toast('يلزم فرع واحد على الأقل في الشجرة.');
         if (state.projects.some((p) => p.branch === branch.id)) return toast('في هذا الفرع أقسام. انقلها أو احذفها أولًا.');
         if (await ask(`حذف فرع «${branch.name}»؟`, 'الفرع فارغ، ولن يُحذف معه شيء.', 'حذف الفرع')) { store.deleteBranch(branch.id); sheet.close(); }
       } }, 'حذف')));
@@ -1396,12 +1509,14 @@ function openBranch(branch) {
   if (!branch) name.focus();
 }
 
-function openProject(project, branchId = project ? branchOf(project) : MAIN_BRANCH.id) {
-  const branches = allBranches();
+function openProject(project, branchId = project ? branchOf(project) : allBranches()[0].id) {
+  const branches = project && allTrees().length > 1
+    ? allTrees().flatMap((t) => allBranches(t.id).map((b) => ({ ...b, hint: t.name })))
+    : allBranches();
   const kind = kindOf(branchId);
   const name = h('input', { name: 'name', maxlength: 80, required: true, autocomplete: 'off', value: project?.name || '' });
   const list = h('ul', { class: 'section-edit' });
-  const sections = project ? project.sections : (branchId === MAIN_BRANCH.id ? DEFAULT_SECTIONS : PERSONAL_SECTIONS).map((n) => ({ id: store.newId(), name: n }));
+  const sections = project ? project.sections : (kind === 'مشروع' ? DEFAULT_SECTIONS : PERSONAL_SECTIONS).map((n) => ({ id: store.newId(), name: n }));
   const addRow = (section, focus) => {
     const input = h('input', { 'data-id': section.id, maxlength: 40, required: true, autocomplete: 'off', 'aria-label': 'اسم التصنيف', value: section.name });
     const row = h('li', {}, input, h('button', { type: 'button', class: 'icon', 'aria-label': 'حذف التصنيف', onclick: () => {
@@ -1453,7 +1568,7 @@ function openMenu() {
     try {
       const data = parseBackup(await chosen.text());
       const ok = await ask('استيراد هذه النسخة؟',
-        `الفروع: ${data.branches.length}، المشاريع والأقسام: ${data.projects.length}، الأهداف: ${data.goals.length}. الموجود بنفس الرقم يُستبدل بما في الملف، والباقي لا يتغير.`, 'استيراد');
+        `${data.trees.length ? `الأشجار: ${data.trees.length}، ` : ''}الفروع: ${data.branches.length}، المشاريع والأقسام: ${data.projects.length}، الأهداف: ${data.goals.length}. الموجود بنفس الرقم يُستبدل بما في الملف، والباقي لا يتغير.`, 'استيراد');
       if (ok) { store.importAll(data); sheet.close(); toast('تم الاستيراد.'); }
     } catch (error) { toast(error.message); }
     file.value = '';
@@ -1478,8 +1593,8 @@ function openMenu() {
 }
 
 function exportBackup() {
-  const { branches, projects, goals } = state;
-  const blob = new Blob([JSON.stringify({ app: 'goals', version: 2, branches, projects, goals }, null, 2)], { type: 'application/json' });
+  const { trees, branches, projects, goals } = state;
+  const blob = new Blob([JSON.stringify({ app: 'goals', version: 2, trees, branches, projects, goals }, null, 2)], { type: 'application/json' });
   const link = h('a', { href: URL.createObjectURL(blob), download: `goals-${todayKey()}.json` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);

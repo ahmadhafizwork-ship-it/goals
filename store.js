@@ -193,6 +193,14 @@ export function updateGoal(id, change) {
   commit([{ type: 'update', in: 'goals', id, data }]);
 }
 
+// تغيير عدة أهداف في دفعة واحدة: أماكنها في دور اليوم، ونتيجة الجلسة.
+export function updateGoals(changes) {
+  const now = Date.now();
+  const byId = new Map(changes.map(({ id, data }) => [id, { ...data, updatedAt: now }]));
+  state.goals = state.goals.map((g) => (byId.has(g.id) ? { ...g, ...byId.get(g.id) } : g));
+  commit([...byId].map(([id, data]) => ({ type: 'update', in: 'goals', id, data })));
+}
+
 export const deleteGoals = (ids) => commit(ids.map((id) => ({ type: 'delete', in: 'goals', id })));
 
 // يرمي أهدافًا إلى السجل: تبقى محفوظة وعليها وقت الرمي. finish ينهيها مع الرمي. finished هدف فوقها لم يبقَ تحته شيء، فنحفظه منجزًا حتى لا يرجع غير منجز.

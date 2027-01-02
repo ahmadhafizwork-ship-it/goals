@@ -156,6 +156,65 @@ export function matrix(projects, goals) {
   return PRIORITIES.map((p) => ({ ...p, goals: open.filter((g) => g.priority === p.id) }));
 }
 
+// دور اليوم: أهداف قليلة كل يوم من كل الأشجار، حتى يتحرك الكل بدون ما يتزاحم.
+export const IDLE_DAYS = 6; // بعدها تظهر علامة «ما انلمس»
+// الجلسات بدأت في هذا اليوم، فالأهداف الأقدم منه لا تُحسب منسية من تاريخ إضافتها.
+const SESSIONS_FROM = new Date(2027, 0, 2).getTime();
+export const idleDays = (goal, today = todayKey()) => Math.max(0, daysUntil(today, todayKey(new Date(goal.workedAt ?? Math.max(goal.createdAt, SESSIONS_FROM)))));
+export const workedToday = (goal, today = todayKey()) => Boolean(goal.workedAt) && todayKey(new Date(goal.workedAt)) === today;
+export function agoText(days) {
+  if (days === 1) return 'من أمس';
+  if (days === 2) return 'من يومين';
+  return `من ${days} ${days % 100 >= 3 && days % 100 <= 10 ? 'أيام' : 'يومًا'}`;
+}
+
+// الأهداف التي يُشتغل عليها مباشرة: غير منجزة وليس تحتها أهداف. المرتبة أولًا أحق بالدور.
+function queue(projects, nodes, today) {
+  const known = new Set(projects.map((p) => p.id));
+  const open = nodes.filter((g) => known.has(g.projectId) && !g.children.length && !g.done);
+  const isNear = (g) => Boolean(g.dueDate) && daysUntil(g.dueDate, today) <= SOON_DAYS;
+  // القريب موعده يتقدم، لكن الذي اشتغل عليه أمس يترك مكانه لغيره.
+  const rush = (g) => Math.max(0, daysUntil(g.dueDate, today)) - idleDays(g, today);
+  return {
+    near: open.filter(isNear).sort((a, b) => rush(a) - rush(b) || a.dueDate.localeCompare(b.dueDate) || compareGoals(a, b)),
+    rest: open.filter((g) => !isNear(g)).sort((a, b) => idleDays(b, today) - idleDays(a, today) || compareGoals(a, b)),
+  };
+}
+
+// يرجع n أهداف بأماكنها. goal.turn يثبّت الهدف في مكانه طول يومه، حتى لا يتغير الدور بعد كل جلسة.
+// ومكان واحد على الأقل يبقى لهدف بدون موعد قريب، حتى لا تأكل المواعيد كل الأيام.
+export function turns(projects, nodes, n, today = todayKey()) {
+  const known = new Set(projects.map((p) => p.id));
+  const slots = Array(n).fill(null);
+  for (const g of nodes) {
+    if (known.has(g.projectId) && !g.children.length && g.turn?.day === today && g.turn.slot < n && !slots[g.turn.slot]) slots[g.turn.slot] = g;
+  }
+  const used = new Set(slots.filter(Boolean).map((g) => g.id));
+  const free = (g) => !used.has(g.id) && !workedToday(g, today);
+  const { near, rest } = queue(projects, nodes, today);
+  let room = Math.max(1, n - 1) - near.filter((g) => used.has(g.id)).length;
+  for (let i = 0; i < n; i += 1) {
+    if (slots[i]) continue;
+    const busy = new Set(slots.filter(Boolean).map((g) => g.projectId));
+    const calm = rest.filter(free); // الأطول انتظارًا أولًا، ونفضّل مشروعًا ثانيًا إذا كان الانتظار قريبًا منه
+    const pick = (room > 0 && near.find(free)) || calm.find((g) => !busy.has(g.projectId) && idleDays(g, today) >= idleDays(calm[0], today) - 2) || calm[0] || near.find(free);
+    if (!pick) break;
+    if (near.includes(pick)) room -= 1;
+    slots[i] = pick;
+    used.add(pick.id);
+  }
+  return slots.filter(Boolean);
+}
+
+// من يقدر يأخذ الدور بدل غيره، وكم يوم حتى يصل الدور للكل.
+export function waiting(projects, nodes, today = todayKey()) {
+  const { near, rest } = queue(projects, nodes, today);
+  return [...near, ...rest];
+}
+
+// 5:00 للدقائق والثواني الباقية في الجلسة.
+export const clockText = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+
 // السجل: الأهداف المرمية تبقى فيه 30 يومًا. ما رُمي معًا (الهدف وما تحته) سطر واحد، والأحدث أولًا.
 export const LOG_DAYS = 30;
 export function readLog(records, now = Date.now()) {
@@ -225,6 +284,7 @@ export function parseBackup(text, now = Date.now()) {
       id: g.id, projectId: g.projectId, parentId: g.parentId ?? null, section: g.section, title: g.title.trim(),
       priority: g.priority, impact: g.impact, dueDate: g.dueDate || null, hideDate: Boolean(g.dueDate) && g.hideDate === true, done: g.done === true,
       doneAt: g.done === true ? time(g.doneAt, now) : null, createdAt: time(g.createdAt, now), updatedAt: now, pos: cleanPos(g.pos),
+      workedAt: time(g.workedAt, null), stop: isText(g.stop, 300) ? g.stop.trim() : null,
     };
   });
   return { trees, branches, projects, goals };

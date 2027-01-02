@@ -2,6 +2,7 @@ import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH, MAIN_TREE,
   todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog, monthWeeks, extended, matrix,
+  turns, waiting, idleDays, workedToday, agoText, clockText, IDLE_DAYS,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -294,13 +295,14 @@ function renderHome(projects, focusKey) {
   const first = !part('home');
   if (first) {
     root.replaceChildren(h('header', { class: 'top' }), h('main', { class: 'home' },
-      hello(), h('div', { class: 'adder' }), h('nav', { class: 'tiles', 'aria-label': 'الشاشات' })));
+      hello(), h('section', { class: 'turns', 'aria-label': 'دور اليوم' }), h('div', { class: 'adder' }), h('nav', { class: 'tiles', 'aria-label': 'الشاشات' })));
     if (!calm()) part('home').animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME, easing: EASE });
   }
   part('home').dataset.day = today;
   part('top').replaceChildren(...controls());
   part('day-name').textContent = dateText(today, { weekday: 'long' });
   renderTrees();
+  renderTurns();
 
   const adder = part('adder');
   if (!projects.length) {
@@ -391,6 +393,228 @@ function editTree(old) {
   openSheet(old ? 'تعديل الشجرة' : 'شجرة جديدة', form);
   if (!old) name.focus();
 }
+
+/* ---------- دور اليوم والجلسات ---------- */
+
+const SWAP = 'M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7';
+const recall = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+const remember = (key, value) => { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* التخزين غير متاح */ } };
+
+let perDay = Math.min(5, Math.max(1, Math.round(Number(recall('goals.turns'))) || 3));
+// «هدف زيادة» لليوم فقط.
+const extra = () => { const e = recall('goals.extra'); return e?.day === todayKey() ? e.n : 0; };
+const slotCount = () => perDay + extra();
+const everyNode = () => [...tree.nodes.values()];
+const todayTurns = () => turns(state.projects, everyNode(), slotCount());
+const settled = (goal) => goal.done || workedToday(goal);
+const many = (n) => (n === 1 ? 'هدف واحد' : n === 2 ? 'هدفان' : `${n} ${n <= 10 ? 'أهداف' : 'هدفًا'}`);
+
+// يثبّت أهداف اليوم في أماكنها مع أول تبديل أو جلسة، ومعها التغيير المطلوب.
+function pinTurns(list, changes = {}) {
+  const day = todayKey();
+  const all = Object.fromEntries(list.map((g, slot) => [g.id, { turn: { day, slot } }]));
+  for (const [id, data] of Object.entries(changes)) all[id] = { ...all[id], ...data };
+  store.updateGoals(Object.entries(all).map(([id, data]) => ({ id, data })));
+}
+
+function renderTurns() {
+  const box = part('turns');
+  const list = todayTurns();
+  box.hidden = !list.length;
+  if (!list.length) return box.replaceChildren();
+  const left = list.filter((g) => !settled(g)).length;
+  const more = waiting(state.projects, everyNode()).some((g) => !list.includes(g) && !workedToday(g));
+  const row = (goal) => {
+    const over = settled(goal);
+    const live = solo?.id === goal.id;
+    const project = state.projects.find((p) => p.id === goal.projectId);
+    const days = goal.dueDate ? daysUntil(goal.dueDate) : null;
+    const why = over ? (goal.done ? 'خلّصته' : 'اشتغلت عليه اليوم')
+      : days !== null && days <= SOON_DAYS ? dueText(days)
+        : idleDays(goal) ? `ما انلمس ${agoText(idleDays(goal))}` : null;
+    return h('li', { class: over ? 'turn-row over' : 'turn-row' },
+      over && h('span', { class: 'check', 'aria-hidden': 'true' }, '✓'),
+      h('span', { class: 'turn-text' }, h('bdi', { class: 'title' }, goal.title),
+        !over && goal.stop ? h('small', {}, 'الخطوة الجاية: ', h('bdi', {}, goal.stop)) : h('small', {}, whereText(project)),
+        why && h('small', { class: !over && days !== null && days < 0 ? 'overdue' : '' }, why)),
+      !over && !live && h('button', { type: 'button', class: 'icon', title: 'بدّله بهدف ثاني', 'aria-label': `تبديل: ${goal.title}`, 'data-key': `swap-${goal.id}`, onclick: () => openSwap(goal) }, icon(SWAP)),
+      !over && h('button', { type: 'button', class: 'btn primary', 'aria-label': `${live ? 'ارجع للجلسة' : 'ابدأ'}: ${goal.title}`, 'data-key': `go-${goal.id}`, onclick: () => openSolo(goal) },
+        live ? (soloLeft() ? h('span', { class: 'solo-clock', dir: 'ltr' }, clockText(soloLeft())) : 'انتهى') : 'ابدأ'));
+  };
+  // جلسة على هدف خرج من القائمة: يبقى لها طريق.
+  const away = solo && !list.some((g) => g.id === solo.id) && tree.nodes.get(solo.id);
+  box.replaceChildren(...[
+    h('div', { class: 'turns-head' }, h('h2', {}, 'دور اليوم'),
+      h('button', { type: 'button', class: 'per-day', 'data-key': 'per-day', 'aria-label': `عدد أهداف اليوم: ${perDay}`, onclick: openPerDay }, `${many(perDay)} في اليوم`, pen())),
+    h('ul', {}, away && row(away), list.map(row)),
+    !left && h('div', { class: 'turns-end' }, h('p', {}, 'خلصت دور اليوم.'),
+      more && h('button', { type: 'button', class: 'btn small', 'data-key': 'one-more', onclick: () => {
+        remember('goals.extra', { day: todayKey(), n: extra() + 1 });
+        render();
+      } }, '＋ هدف زيادة')),
+  ].filter(Boolean));
+}
+
+function openPerDay() {
+  const pace = h('p', { class: 'note', role: 'status' });
+  const draw = () => {
+    const open = waiting(state.projects, everyNode()).length;
+    const days = Math.ceil(open / perDay);
+    pace.textContent = `عندك ${many(open)} مفتوحة في كل الأشجار. ${days <= 1 ? 'كلها يجيها الدور كل يوم.' : `يعني كل هدف يجيه الدور تقريبًا كل ${days === 2 ? 'يومين' : `${days} ${days <= 10 ? 'أيام' : 'يومًا'}`}.`}`;
+  };
+  const pick = choices('في اليوم', 'per', [1, 2, 3, 4, 5].map((n) => ({ id: n, name: String(n) })), perDay);
+  pick.addEventListener('change', (event) => {
+    perDay = Number(event.target.value);
+    remember('goals.turns', perDay);
+    draw();
+    render();
+  });
+  draw();
+  openSheet('كم هدف في اليوم؟', h('div', { class: 'menu' }, pick, pace));
+}
+
+function openSwap(goal) {
+  const list = todayTurns();
+  const others = waiting(state.projects, everyNode()).filter((g) => !list.some((t) => t.id === g.id) && !workedToday(g));
+  openSheet('بدّله بهدف ثاني', others.length
+    ? h('ul', { class: 'swaps' }, others.map((g) => h('li', {}, h('button', { type: 'button', class: 'alert-row', 'data-key': `in-${g.id}`, onclick: () => {
+      pinTurns(list.map((t) => (t.id === goal.id ? g : t)), { [goal.id]: { turn: null } });
+      sheet.close();
+    } },
+      h('span', {}, h('bdi', {}, g.title), h('small', {}, whereText(state.projects.find((p) => p.id === g.projectId)))),
+      h('b', {}, g.dueDate && daysUntil(g.dueDate) <= SOON_DAYS ? dueText(daysUntil(g.dueDate)) : idleDays(g) ? agoText(idleDays(g)) : '')))))
+    : h('p', { class: 'note' }, 'ما فيه هدف ثاني يأخذ مكانه.'));
+}
+
+// الجلسة الشغالة: هدف واحد، ومدتها بالثواني، و end وقت نهايتها أو left الباقي وهي موقوفة. محفوظة في الجهاز، فلا تضيع إذا انقفلت الصفحة.
+let solo = recall('goals.solo');
+if (solo && !(typeof solo.id === 'string' && Number.isFinite(solo.total))) solo = null;
+function setSolo(next) { solo = next; remember('goals.solo', next); }
+const soloLeft = () => (solo.end ? Math.max(0, Math.ceil((solo.end - Date.now()) / 1000)) : solo.left);
+
+// شاشة الهاتف تبقى مفتوحة أثناء الجلسة، إذا كان المتصفح يسمح.
+let awake = null;
+async function keepAwake(on) {
+  try {
+    if (!on) { const lock = awake; awake = null; await lock?.release(); } else if (!awake || awake.released) awake = await navigator.wakeLock.request('screen');
+  } catch { /* غير متاح */ }
+}
+
+// المتصفح لا يسمح بصوت إلا بعد ضغطة، فنجهّزه مع زر البداية.
+let sound = null;
+function readySound() { try { sound ??= new AudioContext(); sound.resume(); } catch { /* غير متاح */ } }
+function ring() {
+  navigator.vibrate?.([200, 120, 200]);
+  if (!sound) return;
+  [0, 0.35].forEach((wait) => {
+    const tone = sound.createOscillator();
+    const loud = sound.createGain();
+    const from = sound.currentTime + wait;
+    tone.frequency.value = 660;
+    loud.gain.setValueAtTime(0.15, from);
+    loud.gain.exponentialRampToValueAtTime(0.001, from + 0.3);
+    tone.connect(loud).connect(sound.destination);
+    tone.start(from);
+    tone.stop(from + 0.3);
+  });
+}
+
+function startSolo(goal, minutes) {
+  readySound();
+  setSolo({ id: goal.id, total: minutes * 60, end: Date.now() + minutes * 60000, left: null, rung: false });
+  render();
+  drawSolo(goal);
+}
+
+function openSolo(goal) {
+  if (solo && solo.id !== goal.id) {
+    const other = tree.nodes.get(solo.id);
+    if (other && !other.done) {
+      toast('عندك جلسة شغالة. خلّصها أول.');
+      goal = other;
+    } else setSolo(null);
+  }
+  drawSolo(goal);
+}
+
+function drawSolo(goal) {
+  const project = state.projects.find((p) => p.id === goal.projectId);
+  const head = [
+    h('p', { class: 'solo-where' }, whereText(project)),
+    h('h3', { class: 'solo-title' }, h('bdi', {}, goal.title)),
+    goal.stop && h('p', { class: 'solo-stop' }, h('small', {}, 'آخر مرة وقفت هنا، والخطوة الجاية'), h('bdi', {}, goal.stop)),
+  ].filter(Boolean);
+  if (!solo) {
+    const go = (minutes, name, cls) => h('button', { type: 'button', class: `btn ${cls}`, 'data-key': `min-${minutes}`, onclick: () => startSolo(goal, minutes) }, name);
+    openSheet('جلسة لهدف واحد', ...head, h('div', { class: 'solo-go' }, go(5, 'ابدأ 5 دقايق', 'primary'), go(25, 'ابدأ 25 دقيقة', '')),
+      h('p', { class: 'note' }, 'ما لك نفس؟ ابدأ 5 دقايق بس.'));
+  } else {
+    const ended = soloLeft() === 0;
+    openSheet(ended ? 'انتهى الوقت' : solo.end ? 'الجلسة شغالة' : 'الجلسة موقوفة', ...head,
+      h('p', { class: 'solo-clock', role: 'timer', dir: 'ltr' }, clockText(soloLeft())),
+      h('div', { class: 'solo-bar', 'aria-hidden': 'true' }, h('i', { style: { '--done': String(1 - soloLeft() / solo.total) } })),
+      h('div', { class: 'solo-go' },
+        h('button', { type: 'button', class: 'btn primary', 'data-key': 'solo-stop', onclick: () => stopSolo(goal) }, 'خلصت الجلسة'),
+        ended
+          ? h('button', { type: 'button', class: 'btn', 'data-key': 'solo-more', onclick: () => startSolo(goal, 5) }, 'كمّل 5 دقايق')
+          : h('button', { type: 'button', class: 'btn', 'data-key': 'solo-pause', onclick: () => {
+            if (!solo.end) readySound();
+            setSolo(solo.end ? { ...solo, left: soloLeft(), end: null } : { ...solo, end: Date.now() + solo.left * 1000, left: null });
+            render();
+            drawSolo(goal);
+          } }, solo.end ? 'وقفة قصيرة' : 'كمّل الوقت')));
+  }
+  sheet.classList.add('solo');
+  sheet.dataset.solo = goal.id;
+  keepAwake(Boolean(solo?.end));
+}
+
+// نهاية الجلسة: سطر واحد يرجع له المرة الجاية.
+function stopSolo(goal) {
+  if (solo?.end) setSolo({ ...solo, left: soloLeft(), end: null, rung: true });
+  const stop = h('textarea', { name: 'stop', rows: 3, maxlength: 300, placeholder: 'مثال: خلصت المقدمة، والجاي أكتب أول فقرة' });
+  const finish = (more) => {
+    const list = todayTurns();
+    const text = stop.value.trim();
+    setSolo(null);
+    pinTurns(list, { [goal.id]: { workedAt: Date.now(), ...(text && { stop: text }), ...more } });
+    sheet.close();
+    const next = todayTurns().find((g) => !settled(g) && g.id !== goal.id);
+    if (next) toast(more ? 'مبروك، خلّصت الهدف.' : 'انحفظ وين وقفت.', 'ابدأ اللي بعده', () => { const now = tree.nodes.get(next.id); if (now) openSolo(now); });
+    else toast('خلصت دور اليوم.');
+  };
+  const form = h('form', { onsubmit: (event) => { event.preventDefault(); finish(); } },
+    h('label', { class: 'field' }, 'وقفت هنا، والخطوة الجاية', stop),
+    goal.stop && h('p', { class: 'note' }, 'إذا تركتها فاضية تبقى القديمة: ', h('bdi', {}, goal.stop)),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn primary', 'data-key': 'solo-save' }, 'حفظ'),
+      h('button', { type: 'button', class: 'btn', 'data-key': 'solo-done', onclick: () => finish({ done: true, doneAt: Date.now(), stop: null }) }, '✓ خلّصت الهدف')),
+    h('button', { type: 'button', class: 'solo-drop', 'data-key': 'solo-drop', onclick: () => { setSolo(null); sheet.close(); render(); } }, 'إلغاء الجلسة بدون تسجيل'));
+  openSheet('وين وقفت؟', h('h3', { class: 'solo-title' }, h('bdi', {}, goal.title)), form);
+  sheet.classList.add('solo');
+  stop.focus();
+  keepAwake(false);
+  render();
+}
+
+// كل ثانية: الساعة في الجلسة وفي الواجهة، والتنبيه مرة واحدة عند النهاية.
+function tickSolo() {
+  if (!solo?.end || !state?.ready || !tree) return;
+  const goal = tree.nodes.get(solo.id);
+  if (!goal || goal.done) { setSolo(null); keepAwake(false); if (sheet.classList.contains('solo')) sheet.close(); return render(); }
+  const left = soloLeft();
+  for (const clock of document.querySelectorAll('.solo-clock')) clock.textContent = clockText(left);
+  sheet.querySelector('.solo-bar i')?.style.setProperty('--done', String(1 - left / solo.total));
+  if (left || solo.rung) return;
+  setSolo({ ...solo, rung: true });
+  ring();
+  render();
+  const watching = sheet.open && sheet.classList.contains('solo');
+  if (watching) drawSolo(goal);
+  else toast(`انتهى وقت «${goal.title}».`, 'افتح', () => openSolo(tree.nodes.get(goal.id) ?? goal));
+}
+sheet.addEventListener('close', () => keepAwake(false));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && solo?.end && sheet.open && sheet.classList.contains('solo')) keepAwake(true); });
 
 /* ---------- إضافة هدف خطوة خطوة ---------- */
 
@@ -1246,7 +1470,8 @@ function renderGoal(goal, project) {
             h('span', { class: 'dot', role: 'img', title: priority.name, 'aria-label': priority.name }, priority.icon),
             h('bdi', { class: 'title' }, goal.title)),
           shown && h('span', { class: !goal.done && days < 0 ? 'meta overdue' : 'meta' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`,
-            !goal.done && days >= 0 && timer(goal.dueDate, days)))),
+            !goal.done && days >= 0 && timer(goal.dueDate, days)),
+          !goal.done && !parent && idleDays(goal) >= IDLE_DAYS && h('span', { class: 'meta idle' }, `ما انلمس ${agoText(idleDays(goal))}`))),
       h('div', { class: 'goal-tools' },
         parent && h('button', { class: 'count', title: open ? 'إخفاء ما تحته' : 'إظهار ما تحته', 'data-key': `gv-${goal.id}`, 'aria-expanded': String(open), onclick: () => toggleBranch(goal.id) },
           eye(open), `${goal.leaves.done} من ${goal.leaves.total}`),
@@ -1317,6 +1542,7 @@ function timer(dueDate, days) {
 // كل ثانية نغيّر الأرقام فقط، بدون إعادة رسم الشجرة. وإذا نقص يوم أو انتهى الوقت نعيد الرسم.
 function tick() {
   setTimeout(tick, 1010 - (Date.now() % 1000));
+  tickSolo();
   if (document.hidden) return;
   let over = false;
   for (const box of root.querySelectorAll('.timer')) {
@@ -1331,7 +1557,7 @@ function tick() {
 /* ---------- النماذج ---------- */
 
 function openSheet(title, ...content) {
-  sheet.classList.remove('big');
+  sheet.classList.remove('big', 'solo');
   sheet.replaceChildren(
     h('div', { class: 'sheet-head' }, h('h2', {}, title),
       h('button', { type: 'button', class: 'close', title: 'إغلاق', 'aria-label': 'إغلاق', onclick: () => sheet.close() }, '✕')),
@@ -1414,6 +1640,9 @@ function openGoal(goal, saved = () => {}) {
   drawSections(goal.section);
   place.box.addEventListener('change', () => drawSections());
 
+  // الخطوة التي كتبها آخر جلسة، ويقدر يغيّرها هنا.
+  const stop = node && !below.length && h('textarea', { name: 'stop', rows: 2, maxlength: 300, placeholder: 'تُكتب بعد كل جلسة', value: goal.stop || '' });
+
   // الموعد: بدون، أو تاريخ، أو عدد أيام يُحسب منه التاريخ.
   const date = h('input', { type: 'date', name: 'dueDate', required: true, value: goal.dueDate || '' });
   const count = h('input', { name: 'days', inputmode: 'numeric', autocomplete: 'off', maxlength: 4, required: true, placeholder: 'مثال: 10' });
@@ -1464,12 +1693,14 @@ function openGoal(goal, saved = () => {}) {
       ...(editing && { id: goal.id }),
       projectId, parentId: parentId || null, section: data.get('section'), title: text,
       priority: Number(data.get('priority')), impact: Number(data.get('impact')), dueDate, hideDate: Boolean(dueDate) && data.has('hideDate'),
+      ...(stop && { stop: stop.value.trim() || null }),
       ...(editing && (projectId !== goal.projectId || (parentId || null) !== (goal.parentId || null)) && { pos: null }), // مكان جديد، فيرجع للترتيب
     }, below);
     saved();
     sheet.close();
   } },
     h('label', { class: 'field' }, 'الهدف', title),
+    stop && h('label', { class: 'field' }, 'وقفت هنا، والخطوة الجاية', stop),
     place.box, sectionBox,
     choices('الأولوية', 'priority', PRIORITIES.map((p) => ({ ...p, name: `${p.icon} ${p.name}` })), goal.priority || 2, 'wide'),
     choices('التأثير', 'impact', IMPACTS, goal.impact || 2),

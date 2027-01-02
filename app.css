@@ -497,6 +497,43 @@ form :is(.field, .choices) { transition: opacity .28s var(--ease), transform .28
 }
 .goal.done { background: var(--over); }
 .goal .dot { text-shadow: 0 0 2px #fff; }
+/* دور اليوم والجلسة */
+.turns { padding: .75rem .875rem; border: 1px solid var(--edge); border-radius: 1.5rem; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); box-shadow: 0 6px 20px var(--shade), inset 0 1px 0 var(--edge); }
+.turns[hidden] { display: none; }
+.turns-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.per-day { position: relative; display: flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .25rem; border: 0; background: none; color: var(--soft); font-size: .8125rem; }
+.per-day::after { content: ''; position: absolute; inset: -.4rem 0; }
+.turn-row { display: flex; align-items: center; gap: .5rem; padding-block: .625rem; }
+.turn-row:not(:first-child) { border-block-start: 1px solid var(--edge); }
+.turn-text { flex: 1; min-width: 0; display: grid; }
+.turn-text .title { font-weight: 400; line-height: 1.5; }
+.turn-text small { font-size: .8125rem; line-height: 1.55; }
+.turn-text .overdue { justify-self: start; }
+.turn-row .btn { flex: none; min-width: 4rem; min-height: 2.75rem; padding: 0 1rem; border-radius: 99px; font-size: .9rem; }
+.turn-row .icon { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+.turn-row .sign { color: var(--soft); }
+.turn-row .sign svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.turn-row.over .title { color: var(--soft); }
+.turn-row .check { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; margin: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--on-main); font-size: .8rem; }
+.turns-end { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-block: .5rem .125rem; border-block-start: 1px solid var(--edge); }
+.turns-end .btn { border-radius: 99px; }
+.solo-clock { font-variant-numeric: tabular-nums; }
+.swaps li:not(:last-child) { border-block-end: 1px solid var(--edge); }
+.idle { opacity: .9; }
+#sheet.solo { text-align: center; }
+#sheet.solo .sheet-head { text-align: start; }
+.solo-where { color: var(--soft); }
+.solo-title { margin: .25rem 0 1rem; font-size: 1.5rem; line-height: 1.45; }
+.solo-stop { display: grid; gap: .125rem; margin-block-end: 1rem; padding: .75rem 1rem; border-radius: 1.125rem; background: var(--cell); font-size: 1rem; text-align: start; }
+p.solo-clock { font-size: 4.5rem; line-height: 1.2; }
+.solo-bar { height: 4px; margin: .5rem 0 1.5rem; border-radius: 99px; background: var(--line); overflow: hidden; }
+.solo-bar i { display: block; height: 100%; background: var(--main); transform: scaleX(var(--done)); transform-origin: right; }
+.solo-go { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-block-end: .75rem; }
+#sheet .solo-go .btn { min-height: 3.25rem; padding-inline: .5rem; font-size: 1rem; }
+#sheet.solo form { text-align: start; }
+.solo-drop { min-height: 2.75rem; border: 0; background: none; color: var(--soft); font-size: .8125rem; }
+/* في الجوال تأخذ الجلسة الشاشة كلها، حتى ما يبقى قدامك إلا هدف واحد */
+@media (max-width: 43.99rem) { #sheet.solo { margin: 0; width: 100%; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding-block: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-bottom)); background: var(--bg); } #sheet.solo .sheet-head { margin-block-end: 12dvh; } #sheet.solo:has(form) .sheet-head { margin-block-end: 1rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition: none !important; } }
 .gate img { border-radius: 22%; }
 .project, .colors label, .dots i { --tone: color-mix(in oklab, var(--c) var(--lift), white); }

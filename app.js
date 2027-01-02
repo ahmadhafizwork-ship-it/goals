@@ -323,7 +323,7 @@ function renderHome(projects, focusKey) {
     tile('home-near', icon(CLOCK), 'قرب موعدها', late.length || soon.length
       ? [late.length > 0 && h('b', { class: 'late' }, `متأخرة: ${late.length}`), soon.length > 0 && h('b', { class: 'soon' }, `قريبة: ${soon.length}`)]
       : later.length ? `مواعيد أبعد: ${later.length}` : 'لا توجد مواعيد',
-    () => openSheet('قرب موعدها', renderAlerts(everyProject()) ?? h('p', { class: 'note' }, 'لا توجد مواعيد.'))),
+    showNear),
     tile('home-matrix', h('span', { class: 'sign' }, h('span', { class: 'squares', 'aria-hidden': 'true' }, PRIORITIES.map((p) => h('i', { class: `q${p.id}` })))), 'جدول الأولويات',
       matrix(state.projects, nodes).map((q) => h('b', { class: `q${q.id}`, role: 'img', 'aria-label': `${q.name}: ${q.goals.length}` }, String(q.goals.length))), openMatrix),
     tile('home-calendar', icon(DATES), 'التقويم', now ? `مواعيد اليوم: ${now}` : 'لا مواعيد اليوم', openCalendar),
@@ -1580,6 +1580,7 @@ function openMenu() {
   openSheet('الإعدادات',
     h('div', { class: 'menu' },
       h('button', { class: 'btn', 'data-key': 'log', onclick: openLog }, `السجل: ${readLog(state.log).groups.length}`),
+      inApp && h('a', { class: 'btn', 'data-key': 'daily', href: alertsLink() }, '🔔 التنبيه اليومي: تشغيل وإقفال'),
       grid,
       h('button', { class: 'btn', onclick: exportBackup }, 'تصدير نسخة احتياطية'),
       h('button', { class: 'btn', onclick: () => file.click() }, 'استيراد نسخة احتياطية'), file,
@@ -1599,6 +1600,44 @@ function exportBackup() {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
+
+const showNear = () => openSheet('قرب موعدها', renderAlerts(everyProject()) ?? h('p', { class: 'note' }, 'لا توجد مواعيد.'));
+
+/* ---------- التنبيه اليومي في تطبيق الجوال ---------- */
+
+// تطبيق الجوال يفتح الصفحة ومعها app=1. التنبيه من الجوال نفسه، ويأخذ من الصفحة تواريخ الأهداف فقط، بدون أسمائها.
+const query = new URLSearchParams(location.search);
+let inApp = query.has('app');
+let openNear = query.get('open') === 'near';
+try {
+  if (inApp) sessionStorage.setItem('goals.app', '1');
+  else inApp = sessionStorage.getItem('goals.app') === '1';
+} catch { /* التخزين غير متاح */ }
+if (query.size) history.replaceState(history.state, '', location.pathname);
+let phone = null;
+let told = null;
+
+const dues = () => {
+  const { late, soon, later } = alerts(state.projects, [...buildTree(state.goals).nodes.values()]);
+  return [...late, ...soon, ...later].slice(0, 300).map((x) => x.goal.dueDate).join(',');
+};
+
+function tellPhone() {
+  if (!phone || !state || (state.user && !state.ready)) return;
+  const now = state.user ? dues() : '';
+  if (now === told) return;
+  told = now;
+  phone.postMessage(`dues:${now}`);
+}
+
+addEventListener('message', (event) => {
+  if (event.data !== 'goals-app' || !event.ports[0] || (event.source && event.origin !== location.origin)) return; // رسالة التطبيق بدون source
+  phone = event.ports[0];
+  told = null;
+  tellPhone();
+});
+
+const alertsLink = () => `intent://alerts?dues=${dues()}#Intent;scheme=ahdafi;package=me.ahmadhafiz.goals.personal;end`;
 
 /* ---------- التشغيل ---------- */
 
@@ -1624,6 +1663,8 @@ if (store.configured) {
     }
     state = next;
     render();
+    tellPhone();
+    if (openNear && state.user && state.ready) { openNear = false; if (!sheet.open) showNear(); }
     purgeLog();
   }, toast);
 } else {

@@ -30,7 +30,9 @@ let snapPending = flags();
 
 function emit() {
   state.pending = inflight > 0 || !flushed || NAMES.some((n) => snapPending[n]);
-  state.ready = NAMES.every((n) => state.loaded[n]);
+  // لا ننتظر الأشجار إذا كان ما فيه فرع يتبع شجرة ثانية، حتى تفتح اللوحة بسرعة وبدون نت.
+  const waits = state.branches.some((b) => b.tree && b.tree !== MAIN_TREE.id);
+  state.ready = NAMES.every((n) => state.loaded[n] || (n === 'trees' && !waits));
   listener(state);
 }
 

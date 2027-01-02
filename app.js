@@ -2,7 +2,7 @@ import * as store from './store.js';
 import {
   PRIORITIES, IMPACTS, COLORS, DEFAULT_SECTIONS, PERSONAL_SECTIONS, MAIN_BRANCH, MAIN_TREE,
   todayKey, dayAfter, daysUntil, dueText, dueEnd, countdown, leftText, SOON_DAYS, buildTree, descendants, progress, alerts, parseBackup, calendarUrl, readLog, monthWeeks, extended, matrix,
-  turns, waiting, idleDays, workedToday, agoText, clockText, IDLE_DAYS,
+  turns, waiting, idleDays, workedToday, agoText, clockText, isLater, IDLE_DAYS,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -295,7 +295,7 @@ function renderHome(projects, focusKey) {
   const first = !part('home');
   if (first) {
     root.replaceChildren(h('header', { class: 'top' }), h('main', { class: 'home' },
-      hello(), h('section', { class: 'turns', 'aria-label': 'دور اليوم' }), h('div', { class: 'adder' }), h('nav', { class: 'tiles', 'aria-label': 'الشاشات' })));
+      hello(), h('p', { class: 'turns-tip' }, 'حاول تنجز مهمتين أو 3 في اليوم، عشان ما تتلخبط.'), h('section', { class: 'turns', 'aria-label': 'دور اليوم' }), h('div', { class: 'adder' }), h('nav', { class: 'tiles', 'aria-label': 'الشاشات' })));
     if (!calm()) part('home').animate([{ opacity: 0 }, { opacity: 1 }], { duration: TIME, easing: EASE });
   }
   part('home').dataset.day = today;
@@ -396,7 +396,6 @@ function editTree(old) {
 
 /* ---------- دور اليوم والجلسات ---------- */
 
-const SWAP = 'M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7';
 const recall = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const remember = (key, value) => { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch { /* التخزين غير متاح */ } };
 
@@ -420,10 +419,10 @@ function pinTurns(list, changes = {}) {
 function renderTurns() {
   const box = part('turns');
   const list = todayTurns();
-  box.hidden = !list.length;
+  box.hidden = part('turns-tip').hidden = !list.length;
   if (!list.length) return box.replaceChildren();
   const left = list.filter((g) => !settled(g)).length;
-  const more = waiting(state.projects, everyNode()).some((g) => !list.includes(g) && !workedToday(g));
+  const more = turns(state.projects, everyNode(), slotCount() + 1).length > list.length;
   const row = (goal) => {
     const over = settled(goal);
     const live = solo?.id === goal.id;
@@ -437,7 +436,7 @@ function renderTurns() {
       h('span', { class: 'turn-text' }, h('bdi', { class: 'title' }, goal.title),
         !over && goal.stop ? h('small', {}, 'الخطوة الجاية: ', h('bdi', {}, goal.stop)) : h('small', {}, whereText(project)),
         why && h('small', { class: !over && days !== null && days < 0 ? 'overdue' : '' }, why)),
-      !over && !live && h('button', { type: 'button', class: 'icon', title: 'بدّله بهدف ثاني', 'aria-label': `تبديل: ${goal.title}`, 'data-key': `swap-${goal.id}`, onclick: () => openSwap(goal) }, icon(SWAP)),
+      !over && !live && h('button', { type: 'button', class: 'btn', 'aria-label': `تأجيل أو تبديل: ${goal.title}`, 'data-key': `swap-${goal.id}`, onclick: () => openSwap(goal) }, 'أجّل'),
       !over && h('button', { type: 'button', class: 'btn primary', 'aria-label': `${live ? 'ارجع للجلسة' : 'ابدأ'}: ${goal.title}`, 'data-key': `go-${goal.id}`, onclick: () => openSolo(goal) },
         live ? (soloLeft() ? h('span', { class: 'solo-clock', dir: 'ltr' }, clockText(soloLeft())) : 'انتهى') : 'ابدأ'));
   };
@@ -473,16 +472,39 @@ function openPerDay() {
   openSheet('كم هدف في اليوم؟', h('div', { class: 'menu' }, pick, pace));
 }
 
+const PUT_OFF = [[1, 'يوم'], [2, 'يومين'], [3, '3 أيام'], [4, '4 أيام'], [5, '5 أيام'], [6, '6 أيام'], [7, 'أسبوع'], [14, 'أسبوعين']];
+
+// يغيب عن الدور n يوم، وإذا له موعد يتمدد معه. والمكان الفاضي يأخذه الهدف اللي بعده.
+function putOff(goal, n) {
+  const later = dayAfter(n);
+  const { dueDate = null, turn = null } = goal;
+  const old = { dueDate, turn, later: goal.later ?? null };
+  const day = todayKey();
+  store.updateGoals(todayTurns().map((g, slot) => (g.id === goal.id
+    ? { id: g.id, data: { later, turn: null, ...(dueDate && { dueDate: extended(dueDate, n) }) } }
+    : { id: g.id, data: { turn: { day, slot } } })));
+  sheet.close();
+  toast(`تأجّل. يرجع لدورك ${dateText(later, { weekday: 'long' })}.`, 'تراجع', () => store.updateGoals([{ id: goal.id, data: old }]));
+}
+
 function openSwap(goal) {
   const list = todayTurns();
-  const others = waiting(state.projects, everyNode()).filter((g) => !list.some((t) => t.id === g.id) && !workedToday(g));
-  openSheet('بدّله بهدف ثاني', others.length
+  const nodes = everyNode();
+  const known = new Set(state.projects.map((p) => p.id));
+  const others = [...waiting(state.projects, nodes), ...nodes.filter((g) => known.has(g.projectId) && !g.children.length && !g.done && isLater(g))]
+    .filter((g) => !list.some((t) => t.id === g.id) && !workedToday(g));
+  openSheet('أجّله أو بدّله',
+    h('p', { class: 'swap-name' }, h('bdi', {}, goal.title)),
+    h('div', { class: 'put-off', role: 'group', 'aria-label': 'أجّله' }, PUT_OFF.map(([n, name]) => h('button', { type: 'button', class: 'btn small', 'data-key': `off-${n}`, onclick: () => putOff(goal, n) }, name))),
+    h('p', { class: 'note' }, goal.dueDate ? `موعده الحين: ${dueText(daysUntil(goal.dueDate))}. إذا أجّلته يتمدد موعده معه.` : 'يغيب عن دور اليوم، ويرجع لك بعد المدة.'),
+    h('h3', { class: 'swap-head' }, 'أو بدّله بهدف ثاني'),
+    others.length
     ? h('ul', { class: 'swaps' }, others.map((g) => h('li', {}, h('button', { type: 'button', class: 'alert-row', 'data-key': `in-${g.id}`, onclick: () => {
-      pinTurns(list.map((t) => (t.id === goal.id ? g : t)), { [goal.id]: { turn: null } });
+      pinTurns(list.map((t) => (t.id === goal.id ? g : t)), { [goal.id]: { turn: { day: todayKey(), slot: -1 } }, ...(isLater(g) && { [g.id]: { later: null } }) });
       sheet.close();
     } },
       h('span', {}, h('bdi', {}, g.title), h('small', {}, whereText(state.projects.find((p) => p.id === g.projectId)))),
-      h('b', {}, g.dueDate && daysUntil(g.dueDate) <= SOON_DAYS ? dueText(daysUntil(g.dueDate)) : idleDays(g) ? agoText(idleDays(g)) : '')))))
+      h('b', {}, isLater(g) ? 'مؤجل' : g.dueDate && daysUntil(g.dueDate) <= SOON_DAYS ? dueText(daysUntil(g.dueDate)) : idleDays(g) ? agoText(idleDays(g)) : '')))))
     : h('p', { class: 'note' }, 'ما فيه هدف ثاني يأخذ مكانه.'));
 }
 
@@ -577,7 +599,7 @@ function stopSolo(goal) {
     const list = todayTurns();
     const text = stop.value.trim();
     setSolo(null);
-    pinTurns(list, { [goal.id]: { workedAt: Date.now(), ...(text && { stop: text }), ...more } });
+    pinTurns(list, { [goal.id]: { workedAt: Date.now(), later: null, ...(text && { stop: text }), ...more } });
     sheet.close();
     const next = todayTurns().find((g) => !settled(g) && g.id !== goal.id);
     if (next) toast(more ? 'مبروك، خلّصت الهدف.' : 'انحفظ وين وقفت.', 'ابدأ اللي بعده', () => { const now = tree.nodes.get(next.id); if (now) openSolo(now); });
@@ -1471,7 +1493,7 @@ function renderGoal(goal, project) {
             h('bdi', { class: 'title' }, goal.title)),
           shown && h('span', { class: !goal.done && days < 0 ? 'meta overdue' : 'meta' }, goal.done || days >= 0 ? date : `${date}، ${dueText(days)}`,
             !goal.done && days >= 0 && timer(goal.dueDate, days)),
-          !goal.done && !parent && idleDays(goal) >= IDLE_DAYS && h('span', { class: 'meta idle' }, `ما انلمس ${agoText(idleDays(goal))}`))),
+          !goal.done && !parent && (isLater(goal) || idleDays(goal) >= IDLE_DAYS) && h('span', { class: 'meta idle' }, isLater(goal) ? `مؤجل إلى ${dateText(goal.later)}` : `ما انلمس ${agoText(idleDays(goal))}`))),
       h('div', { class: 'goal-tools' },
         parent && h('button', { class: 'count', title: open ? 'إخفاء ما تحته' : 'إظهار ما تحته', 'data-key': `gv-${goal.id}`, 'aria-expanded': String(open), onclick: () => toggleBranch(goal.id) },
           eye(open), `${goal.leaves.done} من ${goal.leaves.total}`),

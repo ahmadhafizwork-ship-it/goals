@@ -162,6 +162,8 @@ export const IDLE_DAYS = 6; // بعدها تظهر علامة «ما انلمس�
 const SESSIONS_FROM = new Date(2027, 0, 2).getTime();
 export const idleDays = (goal, today = todayKey()) => Math.max(0, daysUntil(today, todayKey(new Date(goal.workedAt ?? Math.max(goal.createdAt, SESSIONS_FROM)))));
 export const workedToday = (goal, today = todayKey()) => Boolean(goal.workedAt) && todayKey(new Date(goal.workedAt)) === today;
+// المؤجل يغيب عن الدور حتى يوم رجوعه، ثم يتقدم مثل القريب موعده.
+export const isLater = (goal, today = todayKey()) => Boolean(goal.later) && goal.later > today;
 export function agoText(days) {
   if (days === 1) return 'من أمس';
   if (days === 2) return 'من يومين';
@@ -171,26 +173,26 @@ export function agoText(days) {
 // الأهداف التي يُشتغل عليها مباشرة: غير منجزة وليس تحتها أهداف. المرتبة أولًا أحق بالدور.
 function queue(projects, nodes, today) {
   const known = new Set(projects.map((p) => p.id));
-  const open = nodes.filter((g) => known.has(g.projectId) && !g.children.length && !g.done);
-  const isNear = (g) => Boolean(g.dueDate) && daysUntil(g.dueDate, today) <= SOON_DAYS;
+  const open = nodes.filter((g) => known.has(g.projectId) && !g.children.length && !g.done && !isLater(g, today));
+  const isNear = (g) => Boolean(g.later) || (Boolean(g.dueDate) && daysUntil(g.dueDate, today) <= SOON_DAYS);
   // القريب موعده يتقدم، لكن الذي اشتغل عليه أمس يترك مكانه لغيره.
-  const rush = (g) => Math.max(0, daysUntil(g.dueDate, today)) - idleDays(g, today);
+  const rush = (g) => (g.later || !g.dueDate ? 0 : Math.max(0, daysUntil(g.dueDate, today))) - idleDays(g, today);
   return {
-    near: open.filter(isNear).sort((a, b) => rush(a) - rush(b) || a.dueDate.localeCompare(b.dueDate) || compareGoals(a, b)),
+    near: open.filter(isNear).sort((a, b) => rush(a) - rush(b) || (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || compareGoals(a, b)),
     rest: open.filter((g) => !isNear(g)).sort((a, b) => idleDays(b, today) - idleDays(a, today) || compareGoals(a, b)),
   };
 }
 
-// يرجع n أهداف بأماكنها. goal.turn يثبّت الهدف في مكانه طول يومه، حتى لا يتغير الدور بعد كل جلسة.
+// يرجع n أهداف بأماكنها. goal.turn يثبّت الهدف في مكانه طول يومه، حتى لا يتغير الدور بعد كل جلسة. والمكان -1 لهدف بدّله المستخدم، فلا يرجع في نفس اليوم.
 // ومكان واحد على الأقل يبقى لهدف بدون موعد قريب، حتى لا تأكل المواعيد كل الأيام.
 export function turns(projects, nodes, n, today = todayKey()) {
   const known = new Set(projects.map((p) => p.id));
   const slots = Array(n).fill(null);
   for (const g of nodes) {
-    if (known.has(g.projectId) && !g.children.length && g.turn?.day === today && g.turn.slot < n && !slots[g.turn.slot]) slots[g.turn.slot] = g;
+    if (known.has(g.projectId) && !g.children.length && g.turn?.day === today && g.turn.slot >= 0 && g.turn.slot < n && !slots[g.turn.slot] && !isLater(g, today)) slots[g.turn.slot] = g;
   }
   const used = new Set(slots.filter(Boolean).map((g) => g.id));
-  const free = (g) => !used.has(g.id) && !workedToday(g, today);
+  const free = (g) => !used.has(g.id) && !workedToday(g, today) && !(g.turn?.day === today && g.turn.slot < 0);
   const { near, rest } = queue(projects, nodes, today);
   let room = Math.max(1, n - 1) - near.filter((g) => used.has(g.id)).length;
   for (let i = 0; i < n; i += 1) {
@@ -284,7 +286,7 @@ export function parseBackup(text, now = Date.now()) {
       id: g.id, projectId: g.projectId, parentId: g.parentId ?? null, section: g.section, title: g.title.trim(),
       priority: g.priority, impact: g.impact, dueDate: g.dueDate || null, hideDate: Boolean(g.dueDate) && g.hideDate === true, done: g.done === true,
       doneAt: g.done === true ? time(g.doneAt, now) : null, createdAt: time(g.createdAt, now), updatedAt: now, pos: cleanPos(g.pos),
-      workedAt: time(g.workedAt, null), stop: isText(g.stop, 300) ? g.stop.trim() : null,
+      workedAt: time(g.workedAt, null), later: /^\d{4}-\d{2}-\d{2}$/.test(g.later) ? g.later : null, stop: isText(g.stop, 300) ? g.stop.trim() : null,
     };
   });
   return { trees, branches, projects, goals };

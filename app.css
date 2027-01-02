@@ -500,6 +500,7 @@ form :is(.field, .choices) { transition: opacity .28s var(--ease), transform .28
 /* دور اليوم والجلسة */
 .turns { padding: .75rem .875rem; border: 1px solid var(--edge); border-radius: 1.5rem; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.6); backdrop-filter: blur(16px) saturate(1.6); box-shadow: 0 6px 20px var(--shade), inset 0 1px 0 var(--edge); }
 .turns[hidden] { display: none; }
+.turns-tip { margin-block-end: -.5rem; color: var(--soft); font-size: .9rem; text-align: center; }
 .turns-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .per-day { position: relative; display: flex; align-items: center; gap: .375rem; min-height: 2rem; padding: 0 .25rem; border: 0; background: none; color: var(--soft); font-size: .8125rem; }
 .per-day::after { content: ''; position: absolute; inset: -.4rem 0; }
@@ -510,9 +511,11 @@ form :is(.field, .choices) { transition: opacity .28s var(--ease), transform .28
 .turn-text small { font-size: .8125rem; line-height: 1.55; }
 .turn-text .overdue { justify-self: start; }
 .turn-row .btn { flex: none; min-width: 4rem; min-height: 2.75rem; padding: 0 1rem; border-radius: 99px; font-size: .9rem; }
-.turn-row .icon { flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
-.turn-row .sign { color: var(--soft); }
-.turn-row .sign svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.turn-row .btn:not(.primary) { min-width: 3.25rem; padding-inline: .75rem; background: none; }
+.put-off { display: grid; grid-template-columns: repeat(4, 1fr); gap: .375rem; margin-block: .5rem; }
+#sheet .put-off .btn { min-height: 2.75rem; padding-inline: .25rem; }
+.swap-name { font-size: 1rem; }
+.swap-head { margin-block: 1rem .25rem; font-size: 1rem; }
 .turn-row.over .title { color: var(--soft); }
 .turn-row .check { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; margin: 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--on-main); font-size: .8rem; }
 .turns-end { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-block: .5rem .125rem; border-block-start: 1px solid var(--edge); }
